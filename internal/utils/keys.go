@@ -16,3 +16,6 @@ func LoginVerificationKey(email string) string{
 func RefreshTokenKey(user_id string) string{
 	return fmt.Sprintf("RefreshToken:%s", user_id)
 }
+func UserDetailkey(userid string) string {
+	return fmt.Sprintf("User:%s", userid)
+}

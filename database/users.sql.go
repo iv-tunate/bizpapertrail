@@ -8,6 +8,7 @@ package database
 import (
 	"context"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -56,7 +57,7 @@ type CreateUserParams struct {
 }
 
 type CreateUserRow struct {
-	ID           pgtype.UUID        `json:"id"`
+	ID           uuid.UUID          `json:"id"`
 	Email        string             `json:"email"`
 	PhoneNumber  string             `json:"phone_number"`
 	BusinessName string             `json:"business_name"`
@@ -92,14 +93,13 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (CreateU
 }
 
 const getUserDetails = `-- name: GetUserDetails :one
-SELECT id, email, password, phone_number, business_name, is_admin, created_at, updated_at, verified, blacklisted
-FROM users WHERE email = $1
+SELECT id, email, phone_number, business_name, is_admin, created_at, updated_at, verified, blacklisted
+FROM users WHERE id = $1
 `
 
 type GetUserDetailsRow struct {
-	ID           pgtype.UUID        `json:"id"`
+	ID           uuid.UUID          `json:"id"`
 	Email        string             `json:"email"`
-	Password     string             `json:"password"`
 	PhoneNumber  string             `json:"phone_number"`
 	BusinessName string             `json:"business_name"`
 	IsAdmin      bool               `json:"is_admin"`
@@ -109,13 +109,12 @@ type GetUserDetailsRow struct {
 	Blacklisted  bool               `json:"blacklisted"`
 }
 
-func (q *Queries) GetUserDetails(ctx context.Context, email string) (GetUserDetailsRow, error) {
-	row := q.db.QueryRow(ctx, getUserDetails, email)
+func (q *Queries) GetUserDetails(ctx context.Context, id uuid.UUID) (GetUserDetailsRow, error) {
+	row := q.db.QueryRow(ctx, getUserDetails, id)
 	var i GetUserDetailsRow
 	err := row.Scan(
 		&i.ID,
 		&i.Email,
-		&i.Password,
 		&i.PhoneNumber,
 		&i.BusinessName,
 		&i.IsAdmin,
@@ -127,6 +126,58 @@ func (q *Queries) GetUserDetails(ctx context.Context, email string) (GetUserDeta
 	return i, err
 }
 
+const getUserDetailsViaEmail = `-- name: GetUserDetailsViaEmail :one
+SELECT id, email, phone_number, business_name, is_admin, created_at, updated_at, verified, blacklisted
+FROM users WHERE email = $1
+`
+
+type GetUserDetailsViaEmailRow struct {
+	ID           uuid.UUID          `json:"id"`
+	Email        string             `json:"email"`
+	PhoneNumber  string             `json:"phone_number"`
+	BusinessName string             `json:"business_name"`
+	IsAdmin      bool               `json:"is_admin"`
+	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt    pgtype.Timestamptz `json:"updated_at"`
+	Verified     bool               `json:"verified"`
+	Blacklisted  bool               `json:"blacklisted"`
+}
+
+func (q *Queries) GetUserDetailsViaEmail(ctx context.Context, email string) (GetUserDetailsViaEmailRow, error) {
+	row := q.db.QueryRow(ctx, getUserDetailsViaEmail, email)
+	var i GetUserDetailsViaEmailRow
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.PhoneNumber,
+		&i.BusinessName,
+		&i.IsAdmin,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Verified,
+		&i.Blacklisted,
+	)
+	return i, err
+}
+
+const getUserLoginDetails = `-- name: GetUserLoginDetails :one
+SELECT id, email, password 
+FROM users WHERE email = $1
+`
+
+type GetUserLoginDetailsRow struct {
+	ID       uuid.UUID `json:"id"`
+	Email    string    `json:"email"`
+	Password string    `json:"password"`
+}
+
+func (q *Queries) GetUserLoginDetails(ctx context.Context, email string) (GetUserLoginDetailsRow, error) {
+	row := q.db.QueryRow(ctx, getUserLoginDetails, email)
+	var i GetUserLoginDetailsRow
+	err := row.Scan(&i.ID, &i.Email, &i.Password)
+	return i, err
+}
+
 const verifyUserEmail = `-- name: VerifyUserEmail :one
 UPDATE users 
 SET verified = TRUE
@@ -135,7 +186,7 @@ RETURNING id, email, phone_number, business_name, is_admin, created_at, updated_
 `
 
 type VerifyUserEmailRow struct {
-	ID           pgtype.UUID        `json:"id"`
+	ID           uuid.UUID          `json:"id"`
 	Email        string             `json:"email"`
 	PhoneNumber  string             `json:"phone_number"`
 	BusinessName string             `json:"business_name"`

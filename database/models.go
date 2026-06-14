@@ -5,11 +5,12 @@
 package database
 
 import (
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type Policy struct {
-	ID          pgtype.UUID        `json:"id"`
+	ID          uuid.UUID          `json:"id"`
 	Title       string             `json:"title"`
 	Description string             `json:"description"`
 	Category    string             `json:"category"`
@@ -18,8 +19,8 @@ type Policy struct {
 }
 
 type UserPolicy struct {
-	ID        pgtype.UUID        `json:"id"`
-	UserID    pgtype.UUID        `json:"user_id"`
-	PolicyID  pgtype.UUID        `json:"policy_id"`
+	ID        uuid.UUID          `json:"id"`
+	UserID    uuid.UUID          `json:"user_id"`
+	PolicyID  uuid.UUID          `json:"policy_id"`
 	CreatedAt pgtype.Timestamptz `json:"created_at"`
 }

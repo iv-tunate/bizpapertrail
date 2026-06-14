@@ -7,7 +7,7 @@ package database
 import (
 	"context"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 )
 
 type Querier interface {
@@ -18,13 +18,15 @@ type Querier interface {
 	ChangePassword(ctx context.Context, arg ChangePasswordParams) error
 	CheckUserExistsViaEmail(ctx context.Context, email string) (bool, error)
 	CreateUser(ctx context.Context, arg CreateUserParams) (CreateUserRow, error)
-	DeletePolicy(ctx context.Context, id pgtype.UUID) error
+	DeletePolicy(ctx context.Context, id uuid.UUID) error
 	GetPolicies(ctx context.Context) ([]Policy, error)
 	GetPoliciesByCategory(ctx context.Context, category string) ([]Policy, error)
-	GetPolicyByID(ctx context.Context, id pgtype.UUID) (Policy, error)
-	GetUserDetails(ctx context.Context, email string) (GetUserDetailsRow, error)
-	GetUserPolicies(ctx context.Context, userID pgtype.UUID) ([]Policy, error)
-	GetUserPolicyIDs(ctx context.Context, userID pgtype.UUID) ([]pgtype.UUID, error)
+	GetPolicyByID(ctx context.Context, id uuid.UUID) (Policy, error)
+	GetUserDetails(ctx context.Context, id uuid.UUID) (GetUserDetailsRow, error)
+	GetUserDetailsViaEmail(ctx context.Context, email string) (GetUserDetailsViaEmailRow, error)
+	GetUserLoginDetails(ctx context.Context, email string) (GetUserLoginDetailsRow, error)
+	GetUserPolicies(ctx context.Context, userID uuid.UUID) ([]Policy, error)
+	GetUserPolicyIDs(ctx context.Context, userID uuid.UUID) ([]uuid.UUID, error)
 	RemoveUserPolicy(ctx context.Context, arg RemoveUserPolicyParams) error
 	UpdatePolicy(ctx context.Context, arg UpdatePolicyParams) (Policy, error)
 	VerifyUserEmail(ctx context.Context, email string) (VerifyUserEmailRow, error)

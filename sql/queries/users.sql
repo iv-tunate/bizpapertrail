@@ -20,5 +20,13 @@ SET password = $1
 WHERE email = $2;
 
 -- name: GetUserDetails :one
-SELECT id, email, password, phone_number, business_name, is_admin, created_at, updated_at, verified, blacklisted
+SELECT id, email, phone_number, business_name, is_admin, created_at, updated_at, verified, blacklisted
+FROM users WHERE id = $1;
+
+-- name: GetUserDetailsViaEmail :one
+SELECT id, email, phone_number, business_name, is_admin, created_at, updated_at, verified, blacklisted
+FROM users WHERE email = $1;
+
+-- name: GetUserLoginDetails :one
+SELECT id, email, password 
 FROM users WHERE email = $1;

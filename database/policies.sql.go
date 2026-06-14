@@ -8,7 +8,7 @@ package database
 import (
 	"context"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 )
 
 const addPolicies = `-- name: AddPolicies :many
@@ -88,8 +88,8 @@ RETURNING id, user_id, policy_id, created_at
 `
 
 type AddUserPoliciesParams struct {
-	UserID   []pgtype.UUID `json:"user_id"`
-	PolicyID []pgtype.UUID `json:"policy_id"`
+	UserID   []uuid.UUID `json:"user_id"`
+	PolicyID []uuid.UUID `json:"policy_id"`
 }
 
 func (q *Queries) AddUserPolicies(ctx context.Context, arg AddUserPoliciesParams) ([]UserPolicy, error) {
@@ -124,8 +124,8 @@ RETURNING id, user_id, policy_id, created_at
 `
 
 type AddUserPolicyParams struct {
-	UserID   pgtype.UUID `json:"user_id"`
-	PolicyID pgtype.UUID `json:"policy_id"`
+	UserID   uuid.UUID `json:"user_id"`
+	PolicyID uuid.UUID `json:"policy_id"`
 }
 
 func (q *Queries) AddUserPolicy(ctx context.Context, arg AddUserPolicyParams) (UserPolicy, error) {
@@ -145,7 +145,7 @@ DELETE FROM policies
 WHERE id = $1
 `
 
-func (q *Queries) DeletePolicy(ctx context.Context, id pgtype.UUID) error {
+func (q *Queries) DeletePolicy(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, deletePolicy, id)
 	return err
 }
@@ -219,7 +219,7 @@ SELECT  id, title, description, category, created_at, updated_at FROM policies
 WHERE id = $1
 `
 
-func (q *Queries) GetPolicyByID(ctx context.Context, id pgtype.UUID) (Policy, error) {
+func (q *Queries) GetPolicyByID(ctx context.Context, id uuid.UUID) (Policy, error) {
 	row := q.db.QueryRow(ctx, getPolicyByID, id)
 	var i Policy
 	err := row.Scan(
@@ -240,7 +240,7 @@ WHERE up.user_id = $1
 ORDER BY category
 `
 
-func (q *Queries) GetUserPolicies(ctx context.Context, userID pgtype.UUID) ([]Policy, error) {
+func (q *Queries) GetUserPolicies(ctx context.Context, userID uuid.UUID) ([]Policy, error) {
 	rows, err := q.db.Query(ctx, getUserPolicies, userID)
 	if err != nil {
 		return nil, err
@@ -272,15 +272,15 @@ SELECT policy_id FROM user_policies
 WHERE user_id = $1
 `
 
-func (q *Queries) GetUserPolicyIDs(ctx context.Context, userID pgtype.UUID) ([]pgtype.UUID, error) {
+func (q *Queries) GetUserPolicyIDs(ctx context.Context, userID uuid.UUID) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, getUserPolicyIDs, userID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []pgtype.UUID
+	var items []uuid.UUID
 	for rows.Next() {
-		var policy_id pgtype.UUID
+		var policy_id uuid.UUID
 		if err := rows.Scan(&policy_id); err != nil {
 			return nil, err
 		}
@@ -298,8 +298,8 @@ WHERE user_id = $1 AND policy_id = $2
 `
 
 type RemoveUserPolicyParams struct {
-	UserID   pgtype.UUID `json:"user_id"`
-	PolicyID pgtype.UUID `json:"policy_id"`
+	UserID   uuid.UUID `json:"user_id"`
+	PolicyID uuid.UUID `json:"policy_id"`
 }
 
 func (q *Queries) RemoveUserPolicy(ctx context.Context, arg RemoveUserPolicyParams) error {
@@ -319,10 +319,10 @@ RETURNING id, title, description, category, created_at, updated_at
 `
 
 type UpdatePolicyParams struct {
-	ID          pgtype.UUID `json:"id"`
-	Title       string      `json:"title"`
-	Description string      `json:"description"`
-	Category    string      `json:"category"`
+	ID          uuid.UUID `json:"id"`
+	Title       string    `json:"title"`
+	Description string    `json:"description"`
+	Category    string    `json:"category"`
 }
 
 func (q *Queries) UpdatePolicy(ctx context.Context, arg UpdatePolicyParams) (Policy, error) {

@@ -5,7 +5,6 @@ import (
 	"log/slog"
 	"net/http"
 
-	"github.com/dgrijalva/jwt-go"
 	parser "github.com/golang-jwt/jwt/v4"
 	"github.com/iv-tunate/bizpapertrail/internal/auth"
 	"github.com/iv-tunate/bizpapertrail/internal/cache"

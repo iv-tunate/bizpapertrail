@@ -1,15 +1,18 @@
 package handlers
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/iv-tunate/bizpapertrail/database"
 	"github.com/iv-tunate/bizpapertrail/internal/auth"
 	"github.com/iv-tunate/bizpapertrail/internal/cache"
 	"github.com/iv-tunate/bizpapertrail/internal/models"
 	"github.com/iv-tunate/bizpapertrail/internal/utils"
+	"github.com/jellydator/ttlcache/v3"
 	"github.com/labstack/echo"
 	"golang.org/x/crypto/bcrypt"
 )
@@ -189,7 +192,7 @@ func (h *Handler) RegisterUser(c echo.Context) error{
 		"Error Details", map[string]any {
 		"Handler": "Register User", 
 		"Error": err,
-		"Email_Attempting register operation": *params.Email,
+		"Email": *params.Email,
 		},
 		)
 		return utils.ErrorResponse(c, http.StatusInternalServerError, "An internal Server Error occued...Please try again", "Internal Server Error")
@@ -231,12 +234,40 @@ func (h *Handler) VerifyUser(c echo.Context) error {
 
 	ctx := c.Request().Context()
 	if err := c.Bind(&params); err != nil{
-		h.Logger.ErrorContext(ctx, "bind failed", "error", err, "Handler:", "RequestVerificationToken")
+		h.Logger.ErrorContext(ctx, "binding failed", "error", err, "Handler:", "RequestVerificationToken")
 		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid Json Body", http.StatusText(400));
 	}
+	
 	cacheKey := utils.Tenary(*params.VerificationType == "Email", utils.EmailVerificationKey(*params.Email), utils.LoginVerificationKey(*params.Email))
+	
+	var item *ttlcache.Item[string, string]
+	
+	if *params.VerificationType == "resetpassword"{
+		cacheKey = fmt.Sprintf("VerifyPassword:%s", *params.Email)
+		item = cache.StringCache.Get(cacheKey)
+		if item == nil || item.Value() != *params.Token{
+			h.Logger.ErrorContext(ctx, "Missing or invalid cache item", "Details",
+				map[string]any {
+				"Handler": "VerifyUser", 
+				"UserEmail": *params.Email,
+				},
+			)
+			return  utils.ErrorResponse(c, http.StatusBadRequest, "Invalid or expired verification token", "Bad Request")
+		}
+		cache.StringCache.Delete(cacheKey)
 
-	item := cache.StringCache.Get(cacheKey)
+		cacheKey = fmt.Sprintf("AuthorizedReset:%s", *params.Email)
+		resetAuthorizationToken, _ := utils.GenerateRandomToken(32)
+
+		cache.StringCache.Set(cacheKey, resetAuthorizationToken, 10 * time.Minute)
+		
+		h.Logger.InfoContext(ctx, "Token verification for password reset successful", "email:", *params.Email)
+		return utils.SuccessResponse(c, 200, "Verification Successful",nil, map[string]any{
+			"reset_token": resetAuthorizationToken,
+		})
+	}
+
+	item = cache.StringCache.Get(cacheKey)
 	if item == nil{
 			h.Logger.ErrorContext(ctx, "Missing cache item", "Details",
 			map[string]any {
@@ -272,24 +303,48 @@ func (h *Handler) VerifyUser(c echo.Context) error {
 		return  utils.ErrorResponse(c, 400, "Invalid verification token", http.StatusBadRequest)
 	}
 
-	var userRow database.VerifyUserEmailRow
+	var userid, email, role string
+	var verified, blacklisted bool
+	var userDetail any
 	if *params.VerificationType == "Email"{
-
-		userRow, err = qtx.VerifyUserEmail(ctx, strings.ToLower(*params.Email))
+	
+		userRow, err := qtx.VerifyUserEmail(ctx, strings.ToLower(*params.Email))
 		if err != nil{
 			statusCode, msg := utils.ParseDbError(err)
 			h.Logger.ErrorContext(ctx, "[ERROR]: An error occured:", "db_error", msg, "email_attempted", *params.Email)
 			return  utils.ErrorResponse(c, statusCode, msg,  http.StatusText(statusCode))
 		}
+		userid = userRow.ID.String()
+		email = userRow.Email
+		role = utils.Tenary(userRow.IsAdmin, "Admin", "User")
+		verified = userRow.Verified
+		blacklisted = userRow.Blacklisted
+
+		userDetail = userRow
+	}else{
+		userRow, err := qtx.GetUserDetailsViaEmail(ctx, strings.ToLower(*params.Email))
+		if err != nil{
+			statusCode, msg := utils.ParseDbError(err)
+			h.Logger.ErrorContext(ctx, "[ERROR]: An error occured:", "db_error", msg, "email_attempted", *params.Email)
+			return  utils.ErrorResponse(c, statusCode, msg,  http.StatusText(statusCode))
+		}
+		userid = userRow.ID.String()
+		email = userRow.Email
+		role = utils.Tenary(userRow.IsAdmin, "Admin", "User")
+		verified = userRow.Verified
+		blacklisted = userRow.Blacklisted
+
+		userDetail = userRow
 	}
 
 	claims := models.UserClaims{
-		UserID: userRow.ID.String(),
-		Email: userRow.Email,
-		Role: utils.Tenary(userRow.IsAdmin, "Admin", "User"),
-		Verified: userRow.Verified,
-		Blacklisted: userRow.Blacklisted,
+		UserID: userid,
+		Email: email,
+		Role: role,
+		Verified: verified,
+		Blacklisted: blacklisted,
 	}
+
 	token, err := auth.GenerateJwtToken(claims)
 	refreshToken, err := auth.GenerateRefreshToken(claims)
 	if err != nil{
@@ -315,9 +370,48 @@ func (h *Handler) VerifyUser(c echo.Context) error {
 		return utils.ErrorResponse(c, http.StatusInternalServerError, "An internal Server Error occued...Please try again", "Internal Server Error")
 	}
 
+	cache.StringCache.Delete(cacheKey)
 	h.Logger.InfoContext(ctx, "Verification Successful", "claims:", claims)
-	return utils.SuccessResponse(c, 200, "Verification Successful", userRow, map[string]any{
+	return utils.SuccessResponse(c, 200, "Verification Successful", userDetail, map[string]any{
 		"access_token" : token,
 		"refresh_token" : refreshToken,
 	})
+}
+
+func (h *Handler) GetUserDetails(c echo.Context) error{
+	user_id := c.Param("id")
+	ctx := c.Request().Context()
+	if user_id == ""{
+		h.Logger.InfoContext(ctx, "Empty or invalid user id param", "Details", map[string]any{
+			"Location": "GetUserDetails",
+		})
+		return  utils.ErrorResponse(c, 400, "Empty or invalid user id param", nil)
+	}
+	
+	cacheKey := utils.UserDetailkey(user_id)
+	item := cache.UserDetailsCache.Get(cacheKey)
+
+	if item != nil{
+		h.Logger.InfoContext(ctx, "User Details Successfully retrieved", "Details", item.Value())
+		return  utils.SuccessResponse(c, 200, "User Details successfully retrieved", item.Value(), nil)
+	}
+	
+	id, err := uuid.Parse(user_id)
+	if err != nil{
+		h.Logger.InfoContext(ctx, "Invalid user id", "Details", map[string]any{
+		"Location": "GetUserDetails",
+		"UserId": user_id,
+		})
+	}
+
+	userRow, err := h.DB.GetUserDetails(ctx, id)
+
+	if err != nil{
+		statusCode, msg := utils.ParseDbError(err)
+		h.Logger.ErrorContext(ctx, "[ERROR]: An error occured:", "db_error", msg, "UserId", id )
+		return  utils.ErrorResponse(c, statusCode, msg,  http.StatusText(statusCode))
+	}
+	cache.UserDetailsCache.Set(cacheKey, userRow, ttlcache.DefaultTTL)
+	h.Logger.InfoContext(ctx, "User Details Successfully retrieved", "Details", userRow)
+	return  utils.SuccessResponse(c, 200, "User Details successfully retrieved", userRow, nil)
 }

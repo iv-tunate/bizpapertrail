@@ -3,9 +3,11 @@ package handlers
 import (
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/golang-jwt/jwt/v4"
+	"github.com/iv-tunate/bizpapertrail/database"
 	"github.com/iv-tunate/bizpapertrail/internal/auth"
 	"github.com/iv-tunate/bizpapertrail/internal/cache"
 	"github.com/iv-tunate/bizpapertrail/internal/models"
@@ -104,7 +106,7 @@ func(h *Handler) RequestVerificationToken(c echo.Context) error{
 		return utils.ErrorResponse(c, http.StatusBadRequest, "An Error occured", http.StatusBadRequest);
 	}
 
-	userExists, err := h.DB.CheckUserExistsViaEmail(ctx, *params.Email)
+	userExists, err := h.DB.CheckUserExistsViaEmail(ctx, strings.ToLower(*params.Email))
 	if err != nil{
 		statusCode, msg := utils.ParseDbError(err)
 		h.Logger.ErrorContext(ctx, "An error occured:", "db_error", msg, "email_attempted", *params.Email, "Handler", "RequestVerificationToken")
@@ -134,7 +136,9 @@ func(h *Handler) RequestVerificationToken(c echo.Context) error{
 	
 	expirationTime := time.Now().Add(5 * time.Minute)
 	cacheKey := utils.Tenary(*params.VerificationType == "Email", utils.EmailVerificationKey(*params.Email), utils.LoginVerificationKey(*params.Email))
-	
+	if *params.VerificationType == "resetpassword"{
+		cacheKey = fmt.Sprintf("VerifyPassword:%s", *params.Email) 
+	}
 	cache.StringCache.Set(cacheKey, token, ttlcache.DefaultTTL)
 
 	h.Logger.InfoContext(ctx, "Verification Token successsfully generated and cached", 
@@ -160,7 +164,7 @@ func (h *Handler) Login(c echo.Context) error {
 		return utils.ErrorResponse(c, http.StatusBadRequest, "An Error occured", http.StatusBadRequest);
 	}
 
-	userRow, err := h.DB.GetUserDetails(ctx, *param.Email)
+	userRow, err := h.DB.GetUserLoginDetails(ctx, *param.Email)
 	if err != nil{
 		_, msg := utils.ParseDbError(err)
 		h.Logger.ErrorContext(ctx, "An error occured:", "db_error", msg, "email_attempted", *param.Email, "Handler", "Login")
@@ -173,10 +177,26 @@ func (h *Handler) Login(c echo.Context) error {
 		return  utils.ErrorResponse(c, 400, "Incorrect email or password", http.StatusText(400))
 	}
 	
+
+	//Send the token via email for them to verify
+	token, err := utils.GenerateRandomToken(6)
+	if err != nil{
+		h.Logger.ErrorContext(ctx, "[ERROR] An error occured",
+			"Error Details", map[string]any {
+			"Handler": "Login", 
+			"Error": err,
+			"Email": *param.Email,
+			},
+		)
+		return utils.ErrorResponse(c, http.StatusInternalServerError, "An internal Server Error occued...Please try again", "Internal Server Error")
+	}
+
+	cache.StringCache.Set(utils.LoginVerificationKey(*param.Email), token, 5 * time.Minute)
 	h.Logger.InfoContext(ctx, "Operation Successful", "Details", map[string]any{
 		"Handler": "Login",
 		"Message": "User credentials were valid for login",
 		"Email": userRow.Email,
+		"Token": token,
 	})
 
 	return  utils.SuccessResponse(c, 200, "Operation Successful", nil, nil)
@@ -213,4 +233,67 @@ func (h *Handler) Logout(c echo.Context) error {
 	}
 
 	return utils.SuccessResponse(c, 201, "Logout Successful", nil, nil)
+}
+
+func (h *Handler) ResetPassword (c echo.Context) error{
+	type jsonBody struct{
+		Email *string `json:"email" validate:"required,email"`
+		ResetToken      *string `json:"reset_token" validate:"required"`
+		NewPassword *string `json:"new_password" validate:"required"`
+		ConfirmPassword *string `json:"confirm_password" validate:"required"`
+	}
+
+	ctx := c.Request().Context()
+	
+	params := &jsonBody{}
+	if err := c.Bind(params); err != nil{
+		h.Logger.ErrorContext(ctx, "bind failed", "error", err, "Handler:", "Login")
+		return utils.ErrorResponse(c, http.StatusBadRequest, "An Error occured", http.StatusBadRequest)
+	}
+
+	if *params.NewPassword != *params.ConfirmPassword {
+		h.Logger.ErrorContext(ctx, "Password and confirm password do not match", "Details", map[string]any{
+			"Handler": "Login",
+			"Password": *params.NewPassword,
+			"ConfirmPassord": *params.ConfirmPassword,
+		})
+		return utils.ErrorResponse(c, http.StatusBadRequest, "Password and confirm password do not match", http.StatusBadRequest)
+	}
+	
+	resetCacheKey := fmt.Sprintf("AuthorizedReset:%s", *params.Email)
+	cachedTokenItem := cache.StringCache.Get(resetCacheKey)
+	
+	if cachedTokenItem == nil || cachedTokenItem.Value() != *params.ResetToken {
+		h.Logger.WarnContext(ctx, "Unauthorized password reset attempt", "Email", *params.Email)
+		return utils.ErrorResponse(c, http.StatusUnauthorized, "Unauthorized or expired password reset session", "Unauthorized")
+	}
+
+	hashPassword, err := bcrypt.GenerateFromPassword([]byte(*params.NewPassword), bcrypt.DefaultCost)
+	
+	if err != nil{
+		h.Logger.ErrorContext(ctx, "[ERROR]: An error occured while generating password hash", 
+		"error", err, "status_code", 500, "Details", map[string]any{
+			"Handler": "ResetPassword",
+			"Error(s)": err,
+			"Email": *params.Email,
+		})
+		return  utils.ErrorResponse(c, http.StatusInternalServerError, "An internal Server Error occued...Please try again", "Internal Server Error")
+	}
+
+	password := string(hashPassword)
+
+	err = h.DB.ChangePassword(ctx, database.ChangePasswordParams{
+		Password: password,
+		Email: strings.ToLower(*params.Email),
+	})
+
+	if err != nil{
+		statusCode, msg := utils.ParseDbError(err)
+		h.Logger.ErrorContext(ctx, "[ERROR]: An error occured:", "db_error", msg, "email_attempted", *params.Email, "Handler", "Reset Password")
+		return  utils.ErrorResponse(c, statusCode, msg, http.StatusText(statusCode) )
+	}
+	
+	cache.StringCache.Delete(resetCacheKey)
+	h.Logger.InfoContext(ctx, "Password reset successful", "email:", *params.Email)
+	return  utils.SuccessResponse(c, 200, "Password reset successful", nil, nil)
 }
