@@ -19,8 +19,9 @@ import (
 
 
 func (h *Handler) RefreshJwtToken(c echo.Context) error{
- 	type body struct{
-		RefreshToken *string `json:"refresh_token"`
+ 	handler := "RefreshJwtToken"
+	type body struct{
+		RefreshToken *string `json:"refresh_token"  validate:"required"`
 	}
 
 	param := &body{}
@@ -29,7 +30,7 @@ func (h *Handler) RefreshJwtToken(c echo.Context) error{
 	user_id := c.Get(utils.UserIdKey).(string)
 	if user_id == ""{
 		h.Logger.InfoContext(ctx, "Missing user id", "Details", map[string]any{
-			"handler":"RefreshJwtToken",
+			"handler":handler,
 		})
 		return utils.ErrorResponse(c, 400, "An error occured", "Bad Request")
 	}
@@ -42,7 +43,7 @@ func (h *Handler) RefreshJwtToken(c echo.Context) error{
 		if item == nil{
 			h.Logger.ErrorContext(ctx, "Missing cache item", "Details",
 			map[string]any {
-			"Handler": "RefreshJwtToken", 
+			"Handler": handler, 
 			"UserId": user_id,
 			},
 		)
@@ -67,7 +68,7 @@ func (h *Handler) RefreshJwtToken(c echo.Context) error{
 
 	if err != nil {
 		h.Logger.InfoContext(ctx, "An error occured while generating JWT token", "Details", map[string]any{
-			"Handler": "RefreshJwtToken",
+			"Handler": handler,
 			"claims": claims,
 		})
         return utils.ErrorResponse(c, 500, "failed to generate token", err)
@@ -76,14 +77,14 @@ func (h *Handler) RefreshJwtToken(c echo.Context) error{
 	refreshToken, err := auth.GenerateRefreshToken(userClaims)
 		if err != nil {
 		h.Logger.InfoContext(ctx, "An error occured while generating JWT token", "Details", map[string]any{
-			"Handler": "RefreshJwtToken",
+			"Handler": handler,
 			"claims": claims,
 		})
 		cache.StringCache.Set(utils.RefreshTokenKey(claims.UserID), refreshToken, 7 * 24 * time.Hour)
     }
 
 	h.Logger.InfoContext(ctx, "Jwt Token generated successfully", "Details", map[string]any{
-		"Handler": "RefreshJwtToken",
+		"Handler": handler,
 		"claims": claims,
 	})
 	return utils.SuccessResponse(c, 200, "Operation Successful", map[string]any{
@@ -93,6 +94,7 @@ func (h *Handler) RefreshJwtToken(c echo.Context) error{
 }
 
 func(h *Handler) RequestVerificationToken(c echo.Context) error{
+	handler := "RequestVerificationToken"
 	type jsonBody struct{
 		Email *string `json:"email" validate:"required,email"`
 		VerificationType *string `json:"verification_type" validate:"required"`
@@ -102,20 +104,20 @@ func(h *Handler) RequestVerificationToken(c echo.Context) error{
 	ctx := c.Request().Context()
 
 	if err := c.Bind(params); err != nil{
-		h.Logger.ErrorContext(ctx, "bind failed", "error", err, "Handler:", "RequestVerificationToken")
+		h.Logger.ErrorContext(ctx, "bind failed", "error", err, "Handler:", handler)
 		return utils.ErrorResponse(c, http.StatusBadRequest, "An Error occured", http.StatusBadRequest);
 	}
 
 	userExists, err := h.DB.CheckUserExistsViaEmail(ctx, strings.ToLower(*params.Email))
 	if err != nil{
 		statusCode, msg := utils.ParseDbError(err)
-		h.Logger.ErrorContext(ctx, "An error occured:", "db_error", msg, "email_attempted", *params.Email, "Handler", "RequestVerificationToken")
+		h.Logger.ErrorContext(ctx, "An error occured:", "db_error", msg, "email_attempted", *params.Email, "Handler", handler)
 		return  utils.ErrorResponse(c, statusCode, msg, http.StatusText(statusCode))
 	}
 
 	if !userExists{
 		h.Logger.InfoContext(ctx, "Attempt to request a verification token by nonexistent email", "Details", map[string]any{
-			"Handler": "RequestVerificationToken",
+			"Handler": handler,
 			"Email": *params.Email,
 		})
 
@@ -126,7 +128,7 @@ func(h *Handler) RequestVerificationToken(c echo.Context) error{
 	if err != nil{
 		h.Logger.ErrorContext(ctx, "An error occured",
 			"Error Details", map[string]any {
-			"Handler": "RequestVerificationToken", 
+			"Handler": handler, 
 			"Error": err,
 			"Email": *params.Email,
 			},

@@ -1,15 +1,10 @@
--- name: AddPolicies :many
+-- name: AddPolicies :copyfrom
 INSERT INTO policies(title, description, category)
-SELECT
-    unnest(@titles::text[]),
-    unnest(@descriptions::text[]),
-    unnest(@categories::text[])
-RETURNING *;
+VALUES($1, $2, $3);
 
--- name: AddPolicy :one
+-- name: AddPolicy :exec
 INSERT INTO policies(title, description, category)
-VALUES($1, $2, $3)
-RETURNING *;
+VALUES($1, $2, $3);
 
 -- name: GetPolicies :many
 SELECT * FROM policies
@@ -23,19 +18,19 @@ WHERE category = $1;
 SELECT  * FROM policies
 WHERE id = $1;
 
--- name: UpdatePolicy :one
+-- name: UpdatePolicy :exec
 UPDATE policies
 SET 
     title = COALESCE($2, title),
     description = COALESCE($3, description),
     category = COALESCE($4, category),
     updated_at = now()
+WHERE id = $1;
+
+-- name: DeletePolicy :one
+DELETE FROM policies
 WHERE id = $1
 RETURNING *;
-
--- name: DeletePolicy :exec
-DELETE FROM policies
-WHERE id = $1;
 
 -- name: GetUserPolicies :many
 SELECT p.* FROM policies p
@@ -48,12 +43,9 @@ INSERT INTO user_policies(user_id, policy_id)
 VALUES($1, $2)
 RETURNING *;
 
--- name: AddUserPolicies :many
+-- name: AddUserPolicies :copyfrom
 INSERT INTO user_policies(user_id, policy_id)
-SELECT
-    unnest(@user_id::UUID[]),
-    unnest(@policy_id::UUID[])
-RETURNING *;
+VALUES($1, $2);
 
 -- name: RemoveUserPolicy :exec
 DELETE FROM user_policies

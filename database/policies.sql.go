@@ -11,52 +11,15 @@ import (
 	"github.com/google/uuid"
 )
 
-const addPolicies = `-- name: AddPolicies :many
-INSERT INTO policies(title, description, category)
-SELECT
-    unnest($1::text[]),
-    unnest($2::text[]),
-    unnest($3::text[])
-RETURNING id, title, description, category, created_at, updated_at
-`
-
 type AddPoliciesParams struct {
-	Titles       []string `json:"titles"`
-	Descriptions []string `json:"descriptions"`
-	Categories   []string `json:"categories"`
+	Title       string `json:"title"`
+	Description string `json:"description"`
+	Category    string `json:"category"`
 }
 
-func (q *Queries) AddPolicies(ctx context.Context, arg AddPoliciesParams) ([]Policy, error) {
-	rows, err := q.db.Query(ctx, addPolicies, arg.Titles, arg.Descriptions, arg.Categories)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []Policy
-	for rows.Next() {
-		var i Policy
-		if err := rows.Scan(
-			&i.ID,
-			&i.Title,
-			&i.Description,
-			&i.Category,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const addPolicy = `-- name: AddPolicy :one
+const addPolicy = `-- name: AddPolicy :exec
 INSERT INTO policies(title, description, category)
 VALUES($1, $2, $3)
-RETURNING id, title, description, category, created_at, updated_at
 `
 
 type AddPolicyParams struct {
@@ -65,62 +28,20 @@ type AddPolicyParams struct {
 	Category    string `json:"category"`
 }
 
-func (q *Queries) AddPolicy(ctx context.Context, arg AddPolicyParams) (Policy, error) {
-	row := q.db.QueryRow(ctx, addPolicy, arg.Title, arg.Description, arg.Category)
-	var i Policy
-	err := row.Scan(
-		&i.ID,
-		&i.Title,
-		&i.Description,
-		&i.Category,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
+func (q *Queries) AddPolicy(ctx context.Context, arg AddPolicyParams) error {
+	_, err := q.db.Exec(ctx, addPolicy, arg.Title, arg.Description, arg.Category)
+	return err
 }
-
-const addUserPolicies = `-- name: AddUserPolicies :many
-INSERT INTO user_policies(user_id, policy_id)
-SELECT
-    unnest($1::UUID[]),
-    unnest($2::UUID[])
-RETURNING id, user_id, policy_id, created_at
-`
 
 type AddUserPoliciesParams struct {
-	UserID   []uuid.UUID `json:"user_id"`
-	PolicyID []uuid.UUID `json:"policy_id"`
-}
-
-func (q *Queries) AddUserPolicies(ctx context.Context, arg AddUserPoliciesParams) ([]UserPolicy, error) {
-	rows, err := q.db.Query(ctx, addUserPolicies, arg.UserID, arg.PolicyID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []UserPolicy
-	for rows.Next() {
-		var i UserPolicy
-		if err := rows.Scan(
-			&i.ID,
-			&i.UserID,
-			&i.PolicyID,
-			&i.CreatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
+	UserID   uuid.UUID `json:"user_id"`
+	PolicyID uuid.UUID `json:"policy_id"`
 }
 
 const addUserPolicy = `-- name: AddUserPolicy :one
 INSERT INTO user_policies(user_id, policy_id)
 VALUES($1, $2)
-RETURNING id, user_id, policy_id, created_at
+RETURNING user_id, policy_id, created_at
 `
 
 type AddUserPolicyParams struct {
@@ -131,23 +52,28 @@ type AddUserPolicyParams struct {
 func (q *Queries) AddUserPolicy(ctx context.Context, arg AddUserPolicyParams) (UserPolicy, error) {
 	row := q.db.QueryRow(ctx, addUserPolicy, arg.UserID, arg.PolicyID)
 	var i UserPolicy
-	err := row.Scan(
-		&i.ID,
-		&i.UserID,
-		&i.PolicyID,
-		&i.CreatedAt,
-	)
+	err := row.Scan(&i.UserID, &i.PolicyID, &i.CreatedAt)
 	return i, err
 }
 
-const deletePolicy = `-- name: DeletePolicy :exec
+const deletePolicy = `-- name: DeletePolicy :one
 DELETE FROM policies
 WHERE id = $1
+RETURNING id, title, description, category, created_at, updated_at
 `
 
-func (q *Queries) DeletePolicy(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.Exec(ctx, deletePolicy, id)
-	return err
+func (q *Queries) DeletePolicy(ctx context.Context, id uuid.UUID) (Policy, error) {
+	row := q.db.QueryRow(ctx, deletePolicy, id)
+	var i Policy
+	err := row.Scan(
+		&i.ID,
+		&i.Title,
+		&i.Description,
+		&i.Category,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
 }
 
 const getPolicies = `-- name: GetPolicies :many
@@ -307,7 +233,7 @@ func (q *Queries) RemoveUserPolicy(ctx context.Context, arg RemoveUserPolicyPara
 	return err
 }
 
-const updatePolicy = `-- name: UpdatePolicy :one
+const updatePolicy = `-- name: UpdatePolicy :exec
 UPDATE policies
 SET 
     title = COALESCE($2, title),
@@ -315,7 +241,6 @@ SET
     category = COALESCE($4, category),
     updated_at = now()
 WHERE id = $1
-RETURNING id, title, description, category, created_at, updated_at
 `
 
 type UpdatePolicyParams struct {
@@ -325,21 +250,12 @@ type UpdatePolicyParams struct {
 	Category    string    `json:"category"`
 }
 
-func (q *Queries) UpdatePolicy(ctx context.Context, arg UpdatePolicyParams) (Policy, error) {
-	row := q.db.QueryRow(ctx, updatePolicy,
+func (q *Queries) UpdatePolicy(ctx context.Context, arg UpdatePolicyParams) error {
+	_, err := q.db.Exec(ctx, updatePolicy,
 		arg.ID,
 		arg.Title,
 		arg.Description,
 		arg.Category,
 	)
-	var i Policy
-	err := row.Scan(
-		&i.ID,
-		&i.Title,
-		&i.Description,
-		&i.Category,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
+	return err
 }

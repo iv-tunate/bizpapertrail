@@ -15,6 +15,8 @@ import (
 	"github.com/jellydator/ttlcache/v3"
 	"github.com/labstack/echo"
 	"golang.org/x/crypto/bcrypt"
+	"golang.org/x/text/cases"
+	"golang.org/x/text/language"
 )
 
 type RegisterParam struct {
@@ -33,7 +35,7 @@ func (h *Handler) RegisterAdmin(c echo.Context) error{
 		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid json body param", http.StatusBadRequest)
 	}
 
-	if validationErrors := utils.ValidateUserParams(params); validationErrors != nil {
+	if validationErrors := utils.ValidateParams(params); validationErrors != nil {
 		h.Logger.InfoContext(ctx, "Validation of registation parameter failed", "Details", map[string]any{
 			"Handler": "RegisterAdmin",
 			"Error(s)": validationErrors,
@@ -71,9 +73,9 @@ func (h *Handler) RegisterAdmin(c echo.Context) error{
 	qtx := h.DB.WithTx(tx)
 
 	password := string(hashedPassWord)
-
+	caser := cases.Title(language.English, cases.NoLower)
 	userRow, err := qtx.CreateUser(ctx, database.CreateUserParams{
-		Name:   strings.ToUpper(*params.Name),
+		Name:   caser.String(*params.Name),
 		Email:  strings.ToLower(*params.Email),
 		PhoneNumber: *params.PhoneNumber,
 		BusinessName:   strings.ToUpper(*params.BusinessName),
@@ -133,7 +135,7 @@ func (h *Handler) RegisterUser(c echo.Context) error{
 		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid json body param", http.StatusBadRequest)
 	}
 	
-	if validationErrors := utils.ValidateUserParams(params); validationErrors != nil {
+	if validationErrors := utils.ValidateParams(params); validationErrors != nil {
 		h.Logger.InfoContext(ctx, "Validation of registation parameter failed","Details", map[string]any{
 			"Handler": "RegisterAdmin",
 			"Error(s)": validationErrors,
@@ -170,9 +172,9 @@ func (h *Handler) RegisterUser(c echo.Context) error{
 	qtx := h.DB.WithTx(tx)
 
 	password := string(hashedPassword)
-
+	caser := cases.Title(language.English, cases.NoLower)
 	userRow, err := qtx.CreateUser(ctx, database.CreateUserParams{
-		Name:   strings.ToUpper(*params.Name),
+		Name:   caser.String(*params.Name),
 		Email:   strings.ToLower(*params.Email),
 		PhoneNumber: *params.PhoneNumber,
 		BusinessName:   strings.ToUpper(*params.BusinessName),

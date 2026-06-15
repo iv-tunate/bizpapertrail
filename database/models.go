@@ -19,7 +19,6 @@ type Policy struct {
 }
 
 type UserPolicy struct {
-	ID        uuid.UUID          `json:"id"`
 	UserID    uuid.UUID          `json:"user_id"`
 	PolicyID  uuid.UUID          `json:"policy_id"`
 	CreatedAt pgtype.Timestamptz `json:"created_at"`

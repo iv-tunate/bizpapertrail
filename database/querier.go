@@ -11,14 +11,14 @@ import (
 )
 
 type Querier interface {
-	AddPolicies(ctx context.Context, arg AddPoliciesParams) ([]Policy, error)
-	AddPolicy(ctx context.Context, arg AddPolicyParams) (Policy, error)
-	AddUserPolicies(ctx context.Context, arg AddUserPoliciesParams) ([]UserPolicy, error)
+	AddPolicies(ctx context.Context, arg []AddPoliciesParams) (int64, error)
+	AddPolicy(ctx context.Context, arg AddPolicyParams) error
+	AddUserPolicies(ctx context.Context, arg []AddUserPoliciesParams) (int64, error)
 	AddUserPolicy(ctx context.Context, arg AddUserPolicyParams) (UserPolicy, error)
 	ChangePassword(ctx context.Context, arg ChangePasswordParams) error
 	CheckUserExistsViaEmail(ctx context.Context, email string) (bool, error)
 	CreateUser(ctx context.Context, arg CreateUserParams) (CreateUserRow, error)
-	DeletePolicy(ctx context.Context, id uuid.UUID) error
+	DeletePolicy(ctx context.Context, id uuid.UUID) (Policy, error)
 	GetPolicies(ctx context.Context) ([]Policy, error)
 	GetPoliciesByCategory(ctx context.Context, category string) ([]Policy, error)
 	GetPolicyByID(ctx context.Context, id uuid.UUID) (Policy, error)
@@ -28,7 +28,7 @@ type Querier interface {
 	GetUserPolicies(ctx context.Context, userID uuid.UUID) ([]Policy, error)
 	GetUserPolicyIDs(ctx context.Context, userID uuid.UUID) ([]uuid.UUID, error)
 	RemoveUserPolicy(ctx context.Context, arg RemoveUserPolicyParams) error
-	UpdatePolicy(ctx context.Context, arg UpdatePolicyParams) (Policy, error)
+	UpdatePolicy(ctx context.Context, arg UpdatePolicyParams) error
 	VerifyUserEmail(ctx context.Context, email string) (VerifyUserEmailRow, error)
 }
 

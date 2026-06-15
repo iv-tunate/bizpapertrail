@@ -1,0 +1,139 @@
+package handlers
+
+import (
+	"fmt"
+	"net/http"
+
+	"github.com/google/uuid"
+	"github.com/iv-tunate/bizpapertrail/database"
+	"github.com/iv-tunate/bizpapertrail/internal/cache"
+	"github.com/iv-tunate/bizpapertrail/internal/utils"
+	"github.com/labstack/echo"
+)
+
+func (h *Handler) GetUserPolicies(c echo.Context) error{
+	handler := "GetUserPolicies"
+	ctx := c.Request().Context()
+
+	user_id, err := uuid.Parse(c.Get(utils.UserIdKey).(string))
+
+	if err != nil{
+		h.Logger.InfoContext(ctx, "unable to parse invalid user id", "Details", map[string]any{
+		"Location": handler,
+		"UserId": user_id,
+		})
+
+		return utils.ErrorResponse(c, http.StatusBadRequest, "and error occured", err.Error())
+	}
+
+	cacheKey := fmt.Sprintf("%s:%s", policiesCacheKey, user_id)
+
+	items := cache.PoliciesCache.Get(cacheKey)
+	if items != nil {
+		h.Logger.InfoContext(ctx, "Policies retrieved successfully from cache", "Handler:", handler)
+		return utils.SuccessResponse(c, http.StatusOK, "Policies retrieved Successfully", items.Value(), nil)
+	}
+
+	policies, err := h.DB.GetUserPolicies(ctx,user_id)
+	if err != nil {
+		statusCode, msg := utils.ParseDbError(err)
+		h.Logger.ErrorContext(ctx, "[ERROR]: An error occurred:", "Error:", msg, "Location:", handler)
+		return utils.ErrorResponse(c, statusCode, msg, http.StatusText(statusCode))
+	}
+
+	h.Logger.InfoContext(ctx, "User Policies Fetched successfully", "Location:", handler, "UserID:", user_id)
+	return utils.SuccessResponse(c, http.StatusOK, "Operation successful", policies, nil)
+}
+
+func (h *Handler) RemovePolicy(c echo.Context) error{
+	handler := "RemovePolicy"
+	ctx := c.Request().Context()
+
+	user_id, err := uuid.Parse(c.Get(utils.UserIdKey).(string))
+	
+	if err != nil{
+		h.Logger.InfoContext(ctx, "Invalid uuid format for user_id", "Details", map[string]any{
+		"Location": handler,
+		"UserID":user_id,
+		})
+		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid UUID format for user_id", err.Error())
+	}
+	policy_id, err := uuid.Parse(c.Param("policy_id"))
+	if err != nil{
+		h.Logger.InfoContext(ctx, "Invalid uuid formart for policy_id", "Details", map[string]any{
+		"Location": handler,
+		"PolicyID": policy_id,
+		"UserID":user_id,
+		})
+		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid UUID format for policy_id", err.Error())
+	}
+
+	err = h.DB.RemoveUserPolicy(ctx, database.RemoveUserPolicyParams{
+		UserID: user_id,
+		PolicyID: policy_id,
+	})
+
+		if err != nil {
+		statusCode, msg := utils.ParseDbError(err)
+		h.Logger.ErrorContext(ctx, "[ERROR]: An error occurred:", "Error:", msg, "Location:", handler)
+		return utils.ErrorResponse(c, statusCode, msg, http.StatusText(statusCode))
+	}
+
+	cacheKey := fmt.Sprintf("%s:%s", policiesCacheKey, user_id)
+	cache.PoliciesCache.Delete(cacheKey)
+	h.Logger.InfoContext(ctx, "Policy removed from user policies successfully", "Location:", handler, "Details", map[string]any{
+		"UserID":user_id,
+		"PolicyID":policy_id,
+	})
+	return utils.SuccessResponse(c, http.StatusOK, "Operation successful", nil, nil)
+}
+
+func (h *Handler) AddUserPolicies(c echo.Context) error{
+	handler := "AddUserPolicies"
+	ctx := c.Request().Context()
+
+	user_id, err := uuid.Parse(c.Get(utils.UserIdKey).(string))
+	
+	if err != nil{
+		h.Logger.InfoContext(ctx, "Invalid uuid format for user_id", "Details", map[string]any{
+		"Location": handler,
+		"UserID":user_id,
+		})
+		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid UUID format for user_id", err.Error())
+	}
+
+	type payload struct{
+		Policies []uuid.UUID `json:"user_policies" validate:"required,dive"`
+	}
+
+	params := &payload{}
+
+	if validationErrors := BindAndValidate(c, params); validationErrors != nil {
+		h.Logger.InfoContext(ctx, "Validation or binding failed", "Details", map[string]any{
+			"Handler":  handler,
+			"Error(s)": validationErrors,
+		})
+		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid Json body.", validationErrors)
+	}
+
+	batchPolicyIDs := make([]database.AddUserPoliciesParams, len(params.Policies))
+
+	for i, p := range params.Policies {
+    	batchPolicyIDs[i] = database.AddUserPoliciesParams{UserID: user_id, PolicyID: p}
+	}
+
+	count, err := h.DB.AddUserPolicies(ctx, batchPolicyIDs)
+
+	if err != nil{
+		statusCode, msg := utils.ParseDbError(err)
+		h.Logger.ErrorContext(ctx, "[ERROR]: An error occured:", "Error:", msg, "Handler:", handler)
+		return  utils.ErrorResponse(c, statusCode, msg,  http.StatusText(statusCode))
+	}
+	cacheKey := fmt.Sprintf("%s:%s", policiesCacheKey, user_id)
+	cache.PoliciesCache.Delete(cacheKey)
+	h.Logger.InfoContext(ctx, "Policies added to user policies successfully", "Location:", handler, "Details", map[string]any{
+		"UserID" : user_id,
+		"Rows Added" : count,
+	})
+	return utils.SuccessResponse(c, http.StatusOK, "Operation successful", nil, nil)
+}

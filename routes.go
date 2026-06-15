@@ -24,16 +24,28 @@ func registerRoutes(e *echo.Echo, h *handlers.Handler) {
 	public.PUT("/verify", h.VerifyUser)
 	public.POST("/login", h.Login)
 	public.POST("/verification_token", h.RequestVerificationToken)
-
+	public.POST("/reset_password", h.ResetPassword)
+	public.GET("/policies", h.GetAllPolicies)
+	public.GET("/policy/:id", h.GetPolicyById)
+	
 	protected := api.Group("")
 	protected.Use(middlewares.JWTMiddleware)
 	
-	//user := protected.Group("/user")
 	auth := protected.Group("/auth")
 	auth.POST("/refresh", h.RefreshJwtToken)
 	auth.POST("/logout", h.Logout)
+	
+	user := protected.Group("/user")
+	user.GET("/:id", h.GetUserDetails)
+	user.POST("policies/:id", h.AddUserPolicies)
+	user.GET("/policies/:id", h.GetUserPolicies)
+	user.PUT("/policies/:id", h.RemovePolicy)
 
 	admin := protected.Group("/admin")
 	admin.Use(middlewares.AdminMiddleWare)
 	admin.POST("", h.RegisterAdmin)
+	admin.POST("/policies", h.AddPolicies)
+	admin.DELETE("/policy/:id", h.DeletePolicy)
+	admin.PUT("/policy:id", h.UpdatePolicy)
+
 }

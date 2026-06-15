@@ -11,23 +11,26 @@ var (
 	StringCache *ttlcache.Cache[string, string]
 	BlacklistedTokensCache *ttlcache.Cache[string, bool]
 	UserDetailsCache *ttlcache.Cache[string, database.GetUserDetailsRow]
+	PoliciesCache *ttlcache.Cache[string, []database.Policy]
 )
 
 func InitializeCache(){
 	StringCache = ttlcache.New(ttlcache.WithTTL[string, string](5 * time.Minute))
 	BlacklistedTokensCache = ttlcache.New[string, bool]()
 	UserDetailsCache = ttlcache.New(ttlcache.WithTTL[string, database.GetUserDetailsRow](15 * time.Minute))
-
+	PoliciesCache = ttlcache.New(ttlcache.WithTTL[string, []database.Policy](1 * time.Hour))
 
 	go StringCache.Start()
 	go BlacklistedTokensCache.Start()
 	go UserDetailsCache.Start()
+	go PoliciesCache.Start()
 }
 
 func StopCache(){
 	go StringCache.Stop()
 	go BlacklistedTokensCache.Stop()
 	go UserDetailsCache.Stop()
+	go PoliciesCache.Stop()
 }
 
 

@@ -34,7 +34,7 @@ func init(){
 	})
 }
 
-func ValidateUserParams(param any) map[string]string {
+func ValidateParams(param any) map[string]string {
     err := validate.Struct(param)
     if err == nil {
         return nil
