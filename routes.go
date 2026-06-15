@@ -27,7 +27,7 @@ func registerRoutes(e *echo.Echo, h *handlers.Handler) {
 	public.POST("/reset_password", h.ResetPassword)
 	public.GET("/policies", h.GetAllPolicies)
 	public.GET("/policy/:id", h.GetPolicyById)
-	
+
 	protected := api.Group("")
 	protected.Use(middlewares.JWTMiddleware)
 	
@@ -46,6 +46,6 @@ func registerRoutes(e *echo.Echo, h *handlers.Handler) {
 	admin.POST("", h.RegisterAdmin)
 	admin.POST("/policies", h.AddPolicies)
 	admin.DELETE("/policy/:id", h.DeletePolicy)
-	admin.PUT("/policy:id", h.UpdatePolicy)
+	admin.PUT("/policy/:id", h.UpdatePolicy)
 
 }
