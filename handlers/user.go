@@ -275,6 +275,7 @@ func (h *Handler) VerifyUser(c echo.Context) error {
 			map[string]any {
 			"Handler": "VerifyUser", 
 			"UserEmail": *params.Email,
+			"CacheKey": cacheKey,
 			},
 		)
 		return  utils.ErrorResponse(c, http.StatusBadRequest, "Invalid or expired verification token", "Bad Request")

@@ -28,8 +28,9 @@ func JWTMiddleware(next echo.HandlerFunc) echo.HandlerFunc{
 		claims := &auth.Claims{}
 		jwtToken, _, err := parser.NewParser().ParseUnverified(token, claims)
 		if err != nil{
-			slog.ErrorContext(ctx, "Invalid Jwt token used for logout", "Error Details", map[string]any{
+			slog.ErrorContext(ctx, "Invalid Jwt token used for login", "Error Details", map[string]any{
 				"Location": "JWTMiddleware",
+				"token": token,
 			})
 			return  utils.ErrorResponse(c, http.StatusBadRequest, "Invalid authorization token", http.StatusBadRequest)
 		}
@@ -55,7 +56,7 @@ func JWTMiddleware(next echo.HandlerFunc) echo.HandlerFunc{
 			return utils.ErrorResponse(c, http.StatusForbidden, "User email unverified", http.StatusText(http.StatusForbidden))
 		}
 
-		if !claims.Blacklisted{
+		if claims.Blacklisted{
 			slog.InfoContext(ctx, "Attempt to access resource by blacklisted user", "claims:", claims)
 			return utils.ErrorResponse(c, http.StatusForbidden, "Blacklisted user", http.StatusText(http.StatusForbidden))
 		}

@@ -19,6 +19,8 @@ func registerRoutes(e *echo.Echo, h *handlers.Handler) {
 		ExposeHeaders: []string{"Link"},
 	}))
 	
+	e.Use(middleware.Recover())
+	
 	public := api.Group("/account")
 	public.POST("/register", h.RegisterUser)
 	public.PUT("/verify", h.VerifyUser)
