@@ -8,18 +8,18 @@ import (
 )
 
 func registerRoutes(e *echo.Echo, h *handlers.Handler) {
-	api := e.Group("/api")
-
-	api.Use(middleware.CORSWithConfig(middleware.CORSConfig{
+	e.Use(middleware.CORSWithConfig(middleware.CORSConfig{
 		AllowOrigins: []string{"http://localhost:3000"},
-		AllowHeaders: []string{"Content-Type", "Authorization"},
+		AllowHeaders: []string{"Content-Type", "Authorization", "Accept", "ngrok-skip-browser-warning"},
 		AllowMethods: []string{"GET", "PUT", "POST", "DELETE", "OPTIONS"},
 		AllowCredentials: false,
 		MaxAge: 300,
 		ExposeHeaders: []string{"Link"},
 	}))
-	
+
 	e.Use(middleware.Recover())
+	api := e.Group("/api")
+	
 	
 	public := api.Group("/account")
 	public.POST("/register", h.RegisterUser)
@@ -39,7 +39,7 @@ func registerRoutes(e *echo.Echo, h *handlers.Handler) {
 	
 	user := protected.Group("/user")
 	user.GET("/:id", h.GetUserDetails)
-	user.POST("policies/:id", h.AddUserPolicies)
+	user.POST("/policies/:id", h.AddUserPolicies)
 	user.GET("/policies/:id", h.GetUserPolicies)
 	user.PUT("/policies/:id", h.RemovePolicy)
 

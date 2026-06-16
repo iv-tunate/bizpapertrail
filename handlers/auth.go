@@ -148,6 +148,7 @@ func(h *Handler) RequestVerificationToken(c echo.Context) error{
 		"Email": *params.Email,
 		"Token":token,
 		"Expiration": expirationTime,
+		"VerificationType": *params.VerificationType,
 	})
 	return  utils.SuccessResponse(c, 200, "Verification Code has been sent", nil, nil)
 }
@@ -166,7 +167,7 @@ func (h *Handler) Login(c echo.Context) error {
 		return utils.ErrorResponse(c, http.StatusBadRequest, "An Error occured", http.StatusBadRequest);
 	}
 
-	userRow, err := h.DB.GetUserLoginDetails(ctx, *param.Email)
+	userRow, err := h.DB.GetUserLoginDetails(ctx, strings.ToLower(*param.Email))
 	if err != nil{
 		_, msg := utils.ParseDbError(err)
 		h.Logger.ErrorContext(ctx, "An error occured:", "db_error", msg, "email_attempted", *param.Email, "Handler", "Login")

@@ -58,7 +58,7 @@ func (h *Handler) RemovePolicy(c echo.Context) error{
 		})
 		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid UUID format for user_id", err.Error())
 	}
-	policy_id, err := uuid.Parse(c.Param("policy_id"))
+	policy_id, err := uuid.Parse(c.Param("id"))
 	if err != nil{
 		h.Logger.InfoContext(ctx, "Invalid uuid formart for policy_id", "Details", map[string]any{
 		"Location": handler,
