@@ -11,24 +11,48 @@ import (
 )
 
 type Querier interface {
+	AddInvoiceItems(ctx context.Context, arg []AddInvoiceItemsParams) (int64, error)
 	AddPolicies(ctx context.Context, arg []AddPoliciesParams) (int64, error)
 	AddPolicy(ctx context.Context, arg AddPolicyParams) error
 	AddUserPolicies(ctx context.Context, arg []AddUserPoliciesParams) (int64, error)
 	AddUserPolicy(ctx context.Context, arg AddUserPolicyParams) (UserPolicy, error)
+	ArchiveInvoice(ctx context.Context, arg ArchiveInvoiceParams) error
+	ArchiveReceipt(ctx context.Context, arg ArchiveReceiptParams) error
 	ChangePassword(ctx context.Context, arg ChangePasswordParams) error
 	CheckUserExistsViaEmail(ctx context.Context, email string) (bool, error)
+	CreateInvoice(ctx context.Context, arg CreateInvoiceParams) (uuid.UUID, error)
+	CreateReceipt(ctx context.Context, arg CreateReceiptParams) error
 	CreateUser(ctx context.Context, arg CreateUserParams) (CreateUserRow, error)
+	DeleteInvoice(ctx context.Context, arg DeleteInvoiceParams) error
+	DeleteInvoiceItems(ctx context.Context, invoiceID uuid.UUID) error
+	DeleteOldInvoiceById(ctx context.Context, arg DeleteOldInvoiceByIdParams) error
+	DeleteOldInvoicesBG(ctx context.Context) error
+	DeleteOldReceipts(ctx context.Context) error
+	DeleteOverDueInvoiceById(ctx context.Context, arg DeleteOverDueInvoiceByIdParams) error
 	DeletePolicy(ctx context.Context, id uuid.UUID) (Policy, error)
+	DeleteReceipt(ctx context.Context, arg DeleteReceiptParams) error
+	GetInvoiceById(ctx context.Context, arg GetInvoiceByIdParams) (InvoiceWithItem, error)
 	GetPolicies(ctx context.Context) ([]Policy, error)
 	GetPoliciesByCategory(ctx context.Context, category string) ([]Policy, error)
 	GetPolicyByID(ctx context.Context, id uuid.UUID) (Policy, error)
+	GetReceiptByID(ctx context.Context, arg GetReceiptByIDParams) (GetReceiptByIDRow, error)
+	GetReceipts(ctx context.Context, userID uuid.UUID) ([]Receipt, error)
 	GetUserDetails(ctx context.Context, id uuid.UUID) (GetUserDetailsRow, error)
 	GetUserDetailsViaEmail(ctx context.Context, email string) (GetUserDetailsViaEmailRow, error)
+	GetUserInvoices(ctx context.Context, arg GetUserInvoicesParams) ([]InvoiceWithItem, error)
 	GetUserLoginDetails(ctx context.Context, email string) (GetUserLoginDetailsRow, error)
 	GetUserPolicies(ctx context.Context, userID uuid.UUID) ([]Policy, error)
 	GetUserPolicyIDs(ctx context.Context, userID uuid.UUID) ([]uuid.UUID, error)
 	RemoveUserPolicy(ctx context.Context, arg RemoveUserPolicyParams) error
+	UnarchiveInvoice(ctx context.Context, arg UnarchiveInvoiceParams) error
+	UnarchiveReceipt(ctx context.Context, arg UnarchiveReceiptParams) error
+	UpdateAllowDeleteStatus(ctx context.Context, arg UpdateAllowDeleteStatusParams) error
+	UpdateInvoice(ctx context.Context, arg UpdateInvoiceParams) error
+	UpdateInvoiceReceiptGenerationStatus(ctx context.Context, arg UpdateInvoiceReceiptGenerationStatusParams) error
+	UpdateInvoiceStatus(ctx context.Context, arg UpdateInvoiceStatusParams) error
 	UpdatePolicy(ctx context.Context, arg UpdatePolicyParams) error
+	UpdateReceipt(ctx context.Context, arg UpdateReceiptParams) error
+	UpdateUserPremiumStatus(ctx context.Context, arg UpdateUserPremiumStatusParams) error
 	VerifyUserEmail(ctx context.Context, email string) (VerifyUserEmailRow, error)
 }
 

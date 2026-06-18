@@ -44,7 +44,7 @@ func (q *Queries) CheckUserExistsViaEmail(ctx context.Context, email string) (bo
 const createUser = `-- name: CreateUser :one
 INSERT INTO users(name, email, password, phone_number, business_name, is_admin)
 VALUES($1, $2, $3, $4, $5, $6)
-RETURNING id, email, phone_number, business_name, is_admin, created_at, updated_at, verified, blacklisted
+RETURNING id, email, phone_number, business_name, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted
 `
 
 type CreateUserParams struct {
@@ -57,15 +57,17 @@ type CreateUserParams struct {
 }
 
 type CreateUserRow struct {
-	ID           uuid.UUID          `json:"id"`
-	Email        string             `json:"email"`
-	PhoneNumber  string             `json:"phone_number"`
-	BusinessName string             `json:"business_name"`
-	IsAdmin      bool               `json:"is_admin"`
-	CreatedAt    pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt    pgtype.Timestamptz `json:"updated_at"`
-	Verified     bool               `json:"verified"`
-	Blacklisted  bool               `json:"blacklisted"`
+	ID                        uuid.UUID          `json:"id"`
+	Email                     string             `json:"email"`
+	PhoneNumber               string             `json:"phone_number"`
+	BusinessName              string             `json:"business_name"`
+	IsAdmin                   bool               `json:"is_admin"`
+	Premium                   bool               `json:"premium"`
+	AllowDeleteInvoiceReceipt bool               `json:"allow_delete_invoice_receipt"`
+	CreatedAt                 pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt                 pgtype.Timestamptz `json:"updated_at"`
+	Verified                  bool               `json:"verified"`
+	Blacklisted               bool               `json:"blacklisted"`
 }
 
 func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (CreateUserRow, error) {
@@ -84,6 +86,8 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (CreateU
 		&i.PhoneNumber,
 		&i.BusinessName,
 		&i.IsAdmin,
+		&i.Premium,
+		&i.AllowDeleteInvoiceReceipt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Verified,
@@ -93,20 +97,22 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (CreateU
 }
 
 const getUserDetails = `-- name: GetUserDetails :one
-SELECT id, email, phone_number, business_name, is_admin, created_at, updated_at, verified, blacklisted
+SELECT id, email, phone_number, business_name, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted
 FROM users WHERE id = $1
 `
 
 type GetUserDetailsRow struct {
-	ID           uuid.UUID          `json:"id"`
-	Email        string             `json:"email"`
-	PhoneNumber  string             `json:"phone_number"`
-	BusinessName string             `json:"business_name"`
-	IsAdmin      bool               `json:"is_admin"`
-	CreatedAt    pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt    pgtype.Timestamptz `json:"updated_at"`
-	Verified     bool               `json:"verified"`
-	Blacklisted  bool               `json:"blacklisted"`
+	ID                        uuid.UUID          `json:"id"`
+	Email                     string             `json:"email"`
+	PhoneNumber               string             `json:"phone_number"`
+	BusinessName              string             `json:"business_name"`
+	IsAdmin                   bool               `json:"is_admin"`
+	Premium                   bool               `json:"premium"`
+	AllowDeleteInvoiceReceipt bool               `json:"allow_delete_invoice_receipt"`
+	CreatedAt                 pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt                 pgtype.Timestamptz `json:"updated_at"`
+	Verified                  bool               `json:"verified"`
+	Blacklisted               bool               `json:"blacklisted"`
 }
 
 func (q *Queries) GetUserDetails(ctx context.Context, id uuid.UUID) (GetUserDetailsRow, error) {
@@ -118,6 +124,8 @@ func (q *Queries) GetUserDetails(ctx context.Context, id uuid.UUID) (GetUserDeta
 		&i.PhoneNumber,
 		&i.BusinessName,
 		&i.IsAdmin,
+		&i.Premium,
+		&i.AllowDeleteInvoiceReceipt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Verified,
@@ -127,20 +135,22 @@ func (q *Queries) GetUserDetails(ctx context.Context, id uuid.UUID) (GetUserDeta
 }
 
 const getUserDetailsViaEmail = `-- name: GetUserDetailsViaEmail :one
-SELECT id, email, phone_number, business_name, is_admin, created_at, updated_at, verified, blacklisted
+SELECT id, email, phone_number, business_name, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted
 FROM users WHERE email = $1
 `
 
 type GetUserDetailsViaEmailRow struct {
-	ID           uuid.UUID          `json:"id"`
-	Email        string             `json:"email"`
-	PhoneNumber  string             `json:"phone_number"`
-	BusinessName string             `json:"business_name"`
-	IsAdmin      bool               `json:"is_admin"`
-	CreatedAt    pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt    pgtype.Timestamptz `json:"updated_at"`
-	Verified     bool               `json:"verified"`
-	Blacklisted  bool               `json:"blacklisted"`
+	ID                        uuid.UUID          `json:"id"`
+	Email                     string             `json:"email"`
+	PhoneNumber               string             `json:"phone_number"`
+	BusinessName              string             `json:"business_name"`
+	IsAdmin                   bool               `json:"is_admin"`
+	Premium                   bool               `json:"premium"`
+	AllowDeleteInvoiceReceipt bool               `json:"allow_delete_invoice_receipt"`
+	CreatedAt                 pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt                 pgtype.Timestamptz `json:"updated_at"`
+	Verified                  bool               `json:"verified"`
+	Blacklisted               bool               `json:"blacklisted"`
 }
 
 func (q *Queries) GetUserDetailsViaEmail(ctx context.Context, email string) (GetUserDetailsViaEmailRow, error) {
@@ -152,6 +162,8 @@ func (q *Queries) GetUserDetailsViaEmail(ctx context.Context, email string) (Get
 		&i.PhoneNumber,
 		&i.BusinessName,
 		&i.IsAdmin,
+		&i.Premium,
+		&i.AllowDeleteInvoiceReceipt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Verified,
@@ -178,23 +190,55 @@ func (q *Queries) GetUserLoginDetails(ctx context.Context, email string) (GetUse
 	return i, err
 }
 
+const updateAllowDeleteStatus = `-- name: UpdateAllowDeleteStatus :exec
+UPDATE users
+SET allow_delete_invoice_receipt = $2 WHERE id = $1
+`
+
+type UpdateAllowDeleteStatusParams struct {
+	ID                        uuid.UUID `json:"id"`
+	AllowDeleteInvoiceReceipt bool      `json:"allow_delete_invoice_receipt"`
+}
+
+func (q *Queries) UpdateAllowDeleteStatus(ctx context.Context, arg UpdateAllowDeleteStatusParams) error {
+	_, err := q.db.Exec(ctx, updateAllowDeleteStatus, arg.ID, arg.AllowDeleteInvoiceReceipt)
+	return err
+}
+
+const updateUserPremiumStatus = `-- name: UpdateUserPremiumStatus :exec
+UPDATE users
+SET premium = $2 WHERE id = $1
+`
+
+type UpdateUserPremiumStatusParams struct {
+	ID      uuid.UUID `json:"id"`
+	Premium bool      `json:"premium"`
+}
+
+func (q *Queries) UpdateUserPremiumStatus(ctx context.Context, arg UpdateUserPremiumStatusParams) error {
+	_, err := q.db.Exec(ctx, updateUserPremiumStatus, arg.ID, arg.Premium)
+	return err
+}
+
 const verifyUserEmail = `-- name: VerifyUserEmail :one
 UPDATE users 
 SET verified = TRUE
 WHERE email = $1
-RETURNING id, email, phone_number, business_name, is_admin, created_at, updated_at, verified, blacklisted
+RETURNING id, email, phone_number, business_name, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted
 `
 
 type VerifyUserEmailRow struct {
-	ID           uuid.UUID          `json:"id"`
-	Email        string             `json:"email"`
-	PhoneNumber  string             `json:"phone_number"`
-	BusinessName string             `json:"business_name"`
-	IsAdmin      bool               `json:"is_admin"`
-	CreatedAt    pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt    pgtype.Timestamptz `json:"updated_at"`
-	Verified     bool               `json:"verified"`
-	Blacklisted  bool               `json:"blacklisted"`
+	ID                        uuid.UUID          `json:"id"`
+	Email                     string             `json:"email"`
+	PhoneNumber               string             `json:"phone_number"`
+	BusinessName              string             `json:"business_name"`
+	IsAdmin                   bool               `json:"is_admin"`
+	Premium                   bool               `json:"premium"`
+	AllowDeleteInvoiceReceipt bool               `json:"allow_delete_invoice_receipt"`
+	CreatedAt                 pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt                 pgtype.Timestamptz `json:"updated_at"`
+	Verified                  bool               `json:"verified"`
+	Blacklisted               bool               `json:"blacklisted"`
 }
 
 func (q *Queries) VerifyUserEmail(ctx context.Context, email string) (VerifyUserEmailRow, error) {
@@ -206,6 +250,8 @@ func (q *Queries) VerifyUserEmail(ctx context.Context, email string) (VerifyUser
 		&i.PhoneNumber,
 		&i.BusinessName,
 		&i.IsAdmin,
+		&i.Premium,
+		&i.AllowDeleteInvoiceReceipt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Verified,

@@ -12,6 +12,7 @@ import (
 
 	"github.com/iv-tunate/bizpapertrail/database"
 	"github.com/iv-tunate/bizpapertrail/handlers"
+	bgworker "github.com/iv-tunate/bizpapertrail/internal/bg_worker"
 	"github.com/iv-tunate/bizpapertrail/internal/cache"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/joho/godotenv"
@@ -38,7 +39,6 @@ func main() {
 
 	conn_pool, err := pgxpool.New(context.Background(), db_url)
 	
-
 	if err != nil {
 		log.Fatalf("[FATAL ERROR] Failure to open database connection... ERROR DETAILS: %v", err)
 	}
@@ -47,6 +47,8 @@ func main() {
 	db_queries := database.New(conn_pool)
 
 	h := handlers.NEW(db_queries, conn_pool, logger)
+
+	bgworker.StartBackgroundCleanup(h)
 
 	e := echo.New()
 	server := &http.Server{

@@ -9,6 +9,43 @@ import (
 	"context"
 )
 
+// iteratorForAddInvoiceItems implements pgx.CopyFromSource.
+type iteratorForAddInvoiceItems struct {
+	rows                 []AddInvoiceItemsParams
+	skippedFirstNextCall bool
+}
+
+func (r *iteratorForAddInvoiceItems) Next() bool {
+	if len(r.rows) == 0 {
+		return false
+	}
+	if !r.skippedFirstNextCall {
+		r.skippedFirstNextCall = true
+		return true
+	}
+	r.rows = r.rows[1:]
+	return len(r.rows) > 0
+}
+
+func (r iteratorForAddInvoiceItems) Values() ([]interface{}, error) {
+	return []interface{}{
+		r.rows[0].InvoiceID,
+		r.rows[0].Name,
+		r.rows[0].Quantity,
+		r.rows[0].Unit,
+		r.rows[0].UnitPrice,
+		r.rows[0].Total,
+	}, nil
+}
+
+func (r iteratorForAddInvoiceItems) Err() error {
+	return nil
+}
+
+func (q *Queries) AddInvoiceItems(ctx context.Context, arg []AddInvoiceItemsParams) (int64, error) {
+	return q.db.CopyFrom(ctx, []string{"invoice_item"}, []string{"invoice_id", "name", "quantity", "unit", "unit_price", "total"}, &iteratorForAddInvoiceItems{rows: arg})
+}
+
 // iteratorForAddPolicies implements pgx.CopyFromSource.
 type iteratorForAddPolicies struct {
 	rows                 []AddPoliciesParams
