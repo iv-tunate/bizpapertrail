@@ -8,7 +8,7 @@ import (
 	"github.com/iv-tunate/bizpapertrail/internal/utils"
 )
 
-func StartBackgroundCleanup(h *handlers.Handler) {
+func StartBackgroundJob(h *handlers.Handler) {
 	go func() {
 		ticker := time.NewTicker(168 * time.Hour)
 		defer ticker.Stop()

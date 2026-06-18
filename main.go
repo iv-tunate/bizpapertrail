@@ -48,7 +48,7 @@ func main() {
 
 	h := handlers.NEW(db_queries, conn_pool, logger)
 
-	bgworker.StartBackgroundCleanup(h)
+	bgworker.StartBackgroundJob(h)
 
 	e := echo.New()
 	server := &http.Server{
