@@ -37,12 +37,12 @@ type CreateReceiptParams struct {
 	InvoiceID     uuid.UUID          `json:"invoice_id"`
 	UserID        uuid.UUID          `json:"user_id"`
 	CustomerName  string             `json:"customer_name"`
-	CustomerEmail pgtype.Text        `json:"customer_email"`
+	CustomerEmail string             `json:"customer_email"`
 	CustomerPhone string             `json:"customer_phone"`
 	AmountPaid    pgtype.Numeric     `json:"amount_paid"`
 	PaymentMethod string             `json:"payment_method"`
 	PaymentDate   pgtype.Timestamptz `json:"payment_date"`
-	Notes         pgtype.Text        `json:"notes"`
+	Notes         string             `json:"notes"`
 }
 
 func (q *Queries) CreateReceipt(ctx context.Context, arg CreateReceiptParams) error {
@@ -114,8 +114,8 @@ WHERE r.id = $1 AND i.user_id = $2
 `
 
 type GetReceiptByIDParams struct {
-	ID     uuid.UUID   `json:"id"`
-	UserID pgtype.UUID `json:"user_id"`
+	ID     uuid.UUID `json:"id"`
+	UserID uuid.UUID `json:"user_id"`
 }
 
 type GetReceiptByIDRow struct {
@@ -123,19 +123,19 @@ type GetReceiptByIDRow struct {
 	AmountPaid      pgtype.Numeric     `json:"amount_paid"`
 	PaymentMethod   string             `json:"payment_method"`
 	PaymentDate     pgtype.Timestamptz `json:"payment_date"`
-	ReceiptNotes    pgtype.Text        `json:"receipt_notes"`
+	ReceiptNotes    string             `json:"receipt_notes"`
 	ReceiptIssuedAt pgtype.Timestamptz `json:"receipt_issued_at"`
-	CustomerEmail   pgtype.Text        `json:"customer_email"`
+	CustomerEmail   string             `json:"customer_email"`
 	CustomerName    string             `json:"customer_name"`
 	CustomerPhone   string             `json:"customer_phone"`
-	UserID          pgtype.UUID        `json:"user_id"`
+	UserID          uuid.UUID          `json:"user_id"`
 	BusinessName    string             `json:"business_name"`
 	Discount        pgtype.Numeric     `json:"discount"`
 	Tax             pgtype.Numeric     `json:"tax"`
-	DeliveryAddress pgtype.Text        `json:"delivery_address"`
-	PoNumber        pgtype.Text        `json:"po_number"`
+	DeliveryAddress string             `json:"delivery_address"`
+	PoNumber        string             `json:"po_number"`
 	InvoiceNumber   string             `json:"invoice_number"`
-	InvoiceNotes    pgtype.Text        `json:"invoice_notes"`
+	InvoiceNotes    string             `json:"invoice_notes"`
 	Items           interface{}        `json:"items"`
 }
 
@@ -236,12 +236,12 @@ WHERE id = $1 AND user_id = $2
 
 type UpdateReceiptParams struct {
 	CustomerName  string             `json:"customer_name"`
-	CustomerEmail pgtype.Text        `json:"customer_email"`
+	CustomerEmail string             `json:"customer_email"`
 	CustomerPhone string             `json:"customer_phone"`
 	AmountPaid    pgtype.Numeric     `json:"amount_paid"`
 	PaymentMethod string             `json:"payment_method"`
 	PaymentDate   pgtype.Timestamptz `json:"payment_date"`
-	Notes         pgtype.Text        `json:"notes"`
+	Notes         string             `json:"notes"`
 }
 
 func (q *Queries) UpdateReceipt(ctx context.Context, arg UpdateReceiptParams) error {

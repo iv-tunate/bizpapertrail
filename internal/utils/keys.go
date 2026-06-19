@@ -19,3 +19,4 @@ func RefreshTokenKey(user_id string) string{
 func UserDetailkey(userid string) string {
 	return fmt.Sprintf("User:%s", userid)
 }
+

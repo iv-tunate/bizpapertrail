@@ -73,7 +73,7 @@ func (h *Handler) RemovePolicy(c echo.Context) error{
 		PolicyID: policy_id,
 	})
 
-		if err != nil {
+	if err != nil {
 		statusCode, msg := utils.ParseDbError(err)
 		h.Logger.ErrorContext(ctx, "[ERROR]: An error occurred:", "Error:", msg, "Location:", handler)
 		return utils.ErrorResponse(c, statusCode, msg, http.StatusText(statusCode))

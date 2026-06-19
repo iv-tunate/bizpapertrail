@@ -14,3 +14,21 @@ sql:
         overrides:
           - db_type: "uuid"
             go_type: "github.com/google/uuid.UUID"
+          - column: "*.user_id"
+            go_type: "github.com/google/uuid.UUID"
+          - column: "*.invoice_id"
+            go_type: "github.com/google/uuid.UUID"
+          - db_type: "text"
+            go_type: "string"
+            nullable: true
+          - db_type: "varchar"
+            go_type: "string"
+            nullable: true
+          - db_type: "date"
+            go_type: "time.Time"
+            nullable: true
+          - db_type: "numeric"
+            go_type: "github.com/shopspring/decimal.Decimal"
+          - db_type: "numeric"
+            nullable: true
+            go_type: "github.com/shopspring/decimal.NullDecimal"

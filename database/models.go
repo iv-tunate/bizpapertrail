@@ -5,25 +5,49 @@
 package database
 
 import (
+	"time"
+
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-type InvoiceWithItem struct {
+type ArchivedInvoiceWithItem struct {
 	InvoiceID       uuid.UUID          `json:"invoice_id"`
-	UserID          pgtype.UUID        `json:"user_id"`
+	UserID          uuid.UUID          `json:"user_id"`
 	InvoiceNumber   string             `json:"invoice_number"`
 	BusinessName    string             `json:"business_name"`
 	CustomerName    string             `json:"customer_name"`
-	CustomerEmail   pgtype.Text        `json:"customer_email"`
+	CustomerEmail   string             `json:"customer_email"`
 	CustomerPhone   string             `json:"customer_phone"`
-	DueDate         pgtype.Date        `json:"due_date"`
+	DueDate         time.Time          `json:"due_date"`
 	Discount        pgtype.Numeric     `json:"discount"`
 	Tax             pgtype.Numeric     `json:"tax"`
-	Notes           pgtype.Text        `json:"notes"`
-	DeliveryAddress pgtype.Text        `json:"delivery_address"`
-	PoNumber        pgtype.Text        `json:"po_number"`
-	Status          pgtype.Text        `json:"status"`
+	Notes           string             `json:"notes"`
+	DeliveryAddress string             `json:"delivery_address"`
+	PoNumber        string             `json:"po_number"`
+	Status          string             `json:"status"`
+	Archived        bool               `json:"archived"`
+	ArchivedAt      pgtype.Timestamptz `json:"archived_at"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+	Items           interface{}        `json:"items"`
+}
+
+type InvoiceWithItem struct {
+	InvoiceID       uuid.UUID          `json:"invoice_id"`
+	UserID          uuid.UUID          `json:"user_id"`
+	InvoiceNumber   string             `json:"invoice_number"`
+	BusinessName    string             `json:"business_name"`
+	CustomerName    string             `json:"customer_name"`
+	CustomerEmail   string             `json:"customer_email"`
+	CustomerPhone   string             `json:"customer_phone"`
+	DueDate         time.Time          `json:"due_date"`
+	Discount        pgtype.Numeric     `json:"discount"`
+	Tax             pgtype.Numeric     `json:"tax"`
+	Notes           string             `json:"notes"`
+	DeliveryAddress string             `json:"delivery_address"`
+	PoNumber        string             `json:"po_number"`
+	Status          string             `json:"status"`
 	Archived        bool               `json:"archived"`
 	ArchivedAt      pgtype.Timestamptz `json:"archived_at"`
 	CreatedAt       pgtype.Timestamptz `json:"created_at"`
@@ -44,13 +68,13 @@ type Receipt struct {
 	ID            uuid.UUID          `json:"id"`
 	InvoiceID     uuid.UUID          `json:"invoice_id"`
 	CustomerName  string             `json:"customer_name"`
-	CustomerEmail pgtype.Text        `json:"customer_email"`
+	CustomerEmail string             `json:"customer_email"`
 	CustomerPhone string             `json:"customer_phone"`
 	UserID        uuid.UUID          `json:"user_id"`
 	AmountPaid    pgtype.Numeric     `json:"amount_paid"`
 	PaymentMethod string             `json:"payment_method"`
 	PaymentDate   pgtype.Timestamptz `json:"payment_date"`
-	Notes         pgtype.Text        `json:"notes"`
+	Notes         string             `json:"notes"`
 	CreatedAt     pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
 	ArchivedAt    pgtype.Timestamptz `json:"archived_at"`

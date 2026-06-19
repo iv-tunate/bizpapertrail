@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"log/slog"
 	"math/big"
+	"regexp"
+	"strings"
 	"time"
 )
 
@@ -35,5 +37,27 @@ func GenerateRandomNumericToken() (string, error){
 	}
 	randomDigits := num.Int64() + 100000
 
-	return  fmt.Sprintf("INV-%d-%d", randomDigits, time.Now().UnixNano()%100000), nil
+	return  fmt.Sprintf("%d-%d", randomDigits, time.Now().UnixNano()%100000), nil
+}
+
+func GenerateInvoiceToken(businessName string) (string, error) {
+	max := big.NewInt(999999)
+	num, err := rand.Int(rand.Reader, max)
+	if err != nil {
+		slog.Info("[ERROR] GenerateRandomNumericToken: An error occurred while generating a random numeric token", "Error Details", err)
+		return "", err
+	}
+	randomDigits := num.Int64() + 100000
+
+	reg := regexp.MustCompile(`[^a-zA-Z0-9]+`)
+	cleanName := strings.ToUpper(reg.ReplaceAllString(businessName, ""))
+
+	if cleanName == "" {
+		cleanName = "INV-"
+	}
+
+	
+	invoiceToken := fmt.Sprintf("INV-%s-%d-%d", cleanName, randomDigits, time.Now().UnixNano()%100000)
+
+	return invoiceToken, nil
 }

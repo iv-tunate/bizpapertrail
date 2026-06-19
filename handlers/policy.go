@@ -25,7 +25,7 @@ func (h *Handler) AddPolicies(c echo.Context) error{
 	}
 
 	type validationStruct struct {
-		Policies []jsonBody `json:"policies" validate:"required,dive"`
+		Policies []jsonBody `json:"policies" validate:"required,min=1,dive"`
 	}
 	var payload validationStruct
 

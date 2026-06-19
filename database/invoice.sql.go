@@ -7,6 +7,7 @@ package database
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -28,8 +29,8 @@ WHERE id = $1 AND user_id = $2
 `
 
 type ArchiveInvoiceParams struct {
-	ID     uuid.UUID   `json:"id"`
-	UserID pgtype.UUID `json:"user_id"`
+	ID     uuid.UUID `json:"id"`
+	UserID uuid.UUID `json:"user_id"`
 }
 
 func (q *Queries) ArchiveInvoice(ctx context.Context, arg ArchiveInvoiceParams) error {
@@ -44,19 +45,19 @@ RETURNING id AS invoice_id
 `
 
 type CreateInvoiceParams struct {
-	UserID          pgtype.UUID    `json:"user_id"`
+	UserID          uuid.UUID      `json:"user_id"`
 	InvoiceNumber   string         `json:"invoice_number"`
 	BusinessName    string         `json:"business_name"`
 	CustomerName    string         `json:"customer_name"`
-	CustomerEmail   pgtype.Text    `json:"customer_email"`
+	CustomerEmail   string         `json:"customer_email"`
 	CustomerPhone   string         `json:"customer_phone"`
-	DueDate         pgtype.Date    `json:"due_date"`
+	DueDate         time.Time      `json:"due_date"`
 	Discount        pgtype.Numeric `json:"discount"`
 	Tax             pgtype.Numeric `json:"tax"`
-	Notes           pgtype.Text    `json:"notes"`
-	DeliveryAddress pgtype.Text    `json:"delivery_address"`
-	PoNumber        pgtype.Text    `json:"po_number"`
-	Status          pgtype.Text    `json:"status"`
+	Notes           string         `json:"notes"`
+	DeliveryAddress string         `json:"delivery_address"`
+	PoNumber        string         `json:"po_number"`
+	Status          string         `json:"status"`
 }
 
 func (q *Queries) CreateInvoice(ctx context.Context, arg CreateInvoiceParams) (uuid.UUID, error) {
@@ -85,8 +86,8 @@ DELETE FROM invoice WHERE id = $1 AND user_id = $2
 `
 
 type DeleteInvoiceParams struct {
-	ID     uuid.UUID   `json:"id"`
-	UserID pgtype.UUID `json:"user_id"`
+	ID     uuid.UUID `json:"id"`
+	UserID uuid.UUID `json:"user_id"`
 }
 
 func (q *Queries) DeleteInvoice(ctx context.Context, arg DeleteInvoiceParams) error {
@@ -103,20 +104,6 @@ func (q *Queries) DeleteInvoiceItems(ctx context.Context, invoiceID uuid.UUID) e
 	return err
 }
 
-const deleteOldInvoiceById = `-- name: DeleteOldInvoiceById :exec
-DELETE FROM invoice WHERE id = $1 AND user_id = $2
-`
-
-type DeleteOldInvoiceByIdParams struct {
-	ID     uuid.UUID   `json:"id"`
-	UserID pgtype.UUID `json:"user_id"`
-}
-
-func (q *Queries) DeleteOldInvoiceById(ctx context.Context, arg DeleteOldInvoiceByIdParams) error {
-	_, err := q.db.Exec(ctx, deleteOldInvoiceById, arg.ID, arg.UserID)
-	return err
-}
-
 const deleteOldInvoicesBG = `-- name: DeleteOldInvoicesBG :exec
 DELETE FROM invoice i
 USING users u
@@ -130,31 +117,64 @@ func (q *Queries) DeleteOldInvoicesBG(ctx context.Context) error {
 	return err
 }
 
-const deleteOverDueInvoiceById = `-- name: DeleteOverDueInvoiceById :exec
-DELETE FROM invoice WHERE id = $1 AND user_id = $2 AND due_date < NOW()
+const getArchivedUserInvoices = `-- name: GetArchivedUserInvoices :many
+SELECT invoice_id, user_id, invoice_number, business_name, customer_name, customer_email, customer_phone, due_date, discount, tax, notes, delivery_address, po_number, status, archived, archived_at, created_at, updated_at, items FROM archived_invoice_with_items 
+WHERE user_id = $1 AND created_at < $2 
+ORDER BY created_at DESC 
+LIMIT 30
 `
 
-type DeleteOverDueInvoiceByIdParams struct {
-	ID     uuid.UUID   `json:"id"`
-	UserID pgtype.UUID `json:"user_id"`
+type GetArchivedUserInvoicesParams struct {
+	UserID    uuid.UUID          `json:"user_id"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
 }
 
-func (q *Queries) DeleteOverDueInvoiceById(ctx context.Context, arg DeleteOverDueInvoiceByIdParams) error {
-	_, err := q.db.Exec(ctx, deleteOverDueInvoiceById, arg.ID, arg.UserID)
-	return err
+func (q *Queries) GetArchivedUserInvoices(ctx context.Context, arg GetArchivedUserInvoicesParams) ([]ArchivedInvoiceWithItem, error) {
+	rows, err := q.db.Query(ctx, getArchivedUserInvoices, arg.UserID, arg.CreatedAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ArchivedInvoiceWithItem
+	for rows.Next() {
+		var i ArchivedInvoiceWithItem
+		if err := rows.Scan(
+			&i.InvoiceID,
+			&i.UserID,
+			&i.InvoiceNumber,
+			&i.BusinessName,
+			&i.CustomerName,
+			&i.CustomerEmail,
+			&i.CustomerPhone,
+			&i.DueDate,
+			&i.Discount,
+			&i.Tax,
+			&i.Notes,
+			&i.DeliveryAddress,
+			&i.PoNumber,
+			&i.Status,
+			&i.Archived,
+			&i.ArchivedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Items,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const getInvoiceById = `-- name: GetInvoiceById :one
-SELECT invoice_id, user_id, invoice_number, business_name, customer_name, customer_email, customer_phone, due_date, discount, tax, notes, delivery_address, po_number, status, archived, archived_at, created_at, updated_at, items FROM invoice_with_items WHERE invoice_id = $1 AND user_id = $2
+SELECT invoice_id, user_id, invoice_number, business_name, customer_name, customer_email, customer_phone, due_date, discount, tax, notes, delivery_address, po_number, status, archived, archived_at, created_at, updated_at, items FROM invoice_with_items WHERE invoice_id = $1
 `
 
-type GetInvoiceByIdParams struct {
-	InvoiceID uuid.UUID   `json:"invoice_id"`
-	UserID    pgtype.UUID `json:"user_id"`
-}
-
-func (q *Queries) GetInvoiceById(ctx context.Context, arg GetInvoiceByIdParams) (InvoiceWithItem, error) {
-	row := q.db.QueryRow(ctx, getInvoiceById, arg.InvoiceID, arg.UserID)
+func (q *Queries) GetInvoiceById(ctx context.Context, invoiceID uuid.UUID) (InvoiceWithItem, error) {
+	row := q.db.QueryRow(ctx, getInvoiceById, invoiceID)
 	var i InvoiceWithItem
 	err := row.Scan(
 		&i.InvoiceID,
@@ -188,7 +208,7 @@ LIMIT 30
 `
 
 type GetUserInvoicesParams struct {
-	UserID    pgtype.UUID        `json:"user_id"`
+	UserID    uuid.UUID          `json:"user_id"`
 	CreatedAt pgtype.Timestamptz `json:"created_at"`
 }
 
@@ -239,8 +259,8 @@ WHERE id = $1 AND user_id = $2
 `
 
 type UnarchiveInvoiceParams struct {
-	ID     uuid.UUID   `json:"id"`
-	UserID pgtype.UUID `json:"user_id"`
+	ID     uuid.UUID `json:"id"`
+	UserID uuid.UUID `json:"user_id"`
 }
 
 func (q *Queries) UnarchiveInvoice(ctx context.Context, arg UnarchiveInvoiceParams) error {
@@ -248,45 +268,43 @@ func (q *Queries) UnarchiveInvoice(ctx context.Context, arg UnarchiveInvoicePara
 	return err
 }
 
-const updateInvoice = `-- name: UpdateInvoice :exec
+const updateInvoice = `-- name: UpdateInvoice :one
 UPDATE invoice
 SET 
-    business_name    = COALESCE($3, business_name),   
-    customer_name    = COALESCE($4, customer_name),
-    customer_email   = COALESCE($5, customer_email),
-    customer_phone   = COALESCE($6, customer_phone),  
-    due_date         = COALESCE($7, due_date),
-    discount         = COALESCE($8, discount),
-    tax              = COALESCE($9, tax),
-    notes            = COALESCE($10, notes),
-    delivery_address = COALESCE($11, delivery_address),
-    po_number        = COALESCE($12, po_number),
-    status           = COALESCE($13, status), 
+    customer_name    = COALESCE($3, customer_name),
+    customer_email   = COALESCE($4, customer_email),
+    customer_phone   = COALESCE($5, customer_phone),  
+    due_date         = COALESCE($6, due_date),
+    discount         = COALESCE($7, discount),
+    tax              = COALESCE($8, tax),
+    notes            = COALESCE($9, notes),
+    delivery_address = COALESCE($10, delivery_address),
+    po_number        = COALESCE($11, po_number),
+    status           = COALESCE($12, status), 
     updated_at       = NOW()
 WHERE id = $1 AND user_id = $2
+RETURNING business_name
 `
 
 type UpdateInvoiceParams struct {
 	ID              uuid.UUID      `json:"id"`
-	UserID          pgtype.UUID    `json:"user_id"`
-	BusinessName    string         `json:"business_name"`
+	UserID          uuid.UUID      `json:"user_id"`
 	CustomerName    string         `json:"customer_name"`
-	CustomerEmail   pgtype.Text    `json:"customer_email"`
+	CustomerEmail   string         `json:"customer_email"`
 	CustomerPhone   string         `json:"customer_phone"`
-	DueDate         pgtype.Date    `json:"due_date"`
+	DueDate         time.Time      `json:"due_date"`
 	Discount        pgtype.Numeric `json:"discount"`
 	Tax             pgtype.Numeric `json:"tax"`
-	Notes           pgtype.Text    `json:"notes"`
-	DeliveryAddress pgtype.Text    `json:"delivery_address"`
-	PoNumber        pgtype.Text    `json:"po_number"`
-	Status          pgtype.Text    `json:"status"`
+	Notes           string         `json:"notes"`
+	DeliveryAddress string         `json:"delivery_address"`
+	PoNumber        string         `json:"po_number"`
+	Status          string         `json:"status"`
 }
 
-func (q *Queries) UpdateInvoice(ctx context.Context, arg UpdateInvoiceParams) error {
-	_, err := q.db.Exec(ctx, updateInvoice,
+func (q *Queries) UpdateInvoice(ctx context.Context, arg UpdateInvoiceParams) (string, error) {
+	row := q.db.QueryRow(ctx, updateInvoice,
 		arg.ID,
 		arg.UserID,
-		arg.BusinessName,
 		arg.CustomerName,
 		arg.CustomerEmail,
 		arg.CustomerPhone,
@@ -298,21 +316,36 @@ func (q *Queries) UpdateInvoice(ctx context.Context, arg UpdateInvoiceParams) er
 		arg.PoNumber,
 		arg.Status,
 	)
+	var business_name string
+	err := row.Scan(&business_name)
+	return business_name, err
+}
+
+const updateInvoiceReceiptGenerationStatusFalse = `-- name: UpdateInvoiceReceiptGenerationStatusFalse :exec
+UPDATE invoice SET receipt_generated = FALSE, updated_at = NOW() WHERE id = $1 AND user_id = $2
+`
+
+type UpdateInvoiceReceiptGenerationStatusFalseParams struct {
+	ID     uuid.UUID `json:"id"`
+	UserID uuid.UUID `json:"user_id"`
+}
+
+func (q *Queries) UpdateInvoiceReceiptGenerationStatusFalse(ctx context.Context, arg UpdateInvoiceReceiptGenerationStatusFalseParams) error {
+	_, err := q.db.Exec(ctx, updateInvoiceReceiptGenerationStatusFalse, arg.ID, arg.UserID)
 	return err
 }
 
-const updateInvoiceReceiptGenerationStatus = `-- name: UpdateInvoiceReceiptGenerationStatus :exec
-UPDATE invoice SET receipt_generated = $3, updated_at = NOW() WHERE id = $1 AND user_id = $2
+const updateInvoiceReceiptGenerationStatusTrue = `-- name: UpdateInvoiceReceiptGenerationStatusTrue :exec
+UPDATE invoice SET receipt_generated = TRUE, updated_at = NOW() WHERE id = $1 AND user_id = $2
 `
 
-type UpdateInvoiceReceiptGenerationStatusParams struct {
-	ID               uuid.UUID   `json:"id"`
-	UserID           pgtype.UUID `json:"user_id"`
-	ReceiptGenerated pgtype.Bool `json:"receipt_generated"`
+type UpdateInvoiceReceiptGenerationStatusTrueParams struct {
+	ID     uuid.UUID `json:"id"`
+	UserID uuid.UUID `json:"user_id"`
 }
 
-func (q *Queries) UpdateInvoiceReceiptGenerationStatus(ctx context.Context, arg UpdateInvoiceReceiptGenerationStatusParams) error {
-	_, err := q.db.Exec(ctx, updateInvoiceReceiptGenerationStatus, arg.ID, arg.UserID, arg.ReceiptGenerated)
+func (q *Queries) UpdateInvoiceReceiptGenerationStatusTrue(ctx context.Context, arg UpdateInvoiceReceiptGenerationStatusTrueParams) error {
+	_, err := q.db.Exec(ctx, updateInvoiceReceiptGenerationStatusTrue, arg.ID, arg.UserID)
 	return err
 }
 
@@ -321,9 +354,9 @@ UPDATE invoice SET status = $3, updated_at = NOW() WHERE id = $1 AND user_id = $
 `
 
 type UpdateInvoiceStatusParams struct {
-	ID     uuid.UUID   `json:"id"`
-	UserID pgtype.UUID `json:"user_id"`
-	Status pgtype.Text `json:"status"`
+	ID     uuid.UUID `json:"id"`
+	UserID uuid.UUID `json:"user_id"`
+	Status string    `json:"status"`
 }
 
 func (q *Queries) UpdateInvoiceStatus(ctx context.Context, arg UpdateInvoiceStatusParams) error {

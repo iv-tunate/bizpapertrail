@@ -10,6 +10,7 @@ require (
 	github.com/jellydator/ttlcache/v3 v3.4.0
 	github.com/joho/godotenv v1.5.1
 	github.com/labstack/echo v3.3.10+incompatible
+	github.com/shopspring/decimal v1.4.0
 	golang.org/x/crypto v0.52.0
 	golang.org/x/text v0.37.0
 )
