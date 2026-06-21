@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-
-	parser "github.com/golang-jwt/jwt/v4"
 	"github.com/iv-tunate/bizpapertrail/internal/auth"
 	"github.com/iv-tunate/bizpapertrail/internal/cache"
 	"github.com/iv-tunate/bizpapertrail/internal/utils"
@@ -21,18 +19,15 @@ func JWTMiddleware(next echo.HandlerFunc) echo.HandlerFunc{
 			slog.InfoContext(ctx, "Empty or missing header or header value", "Details", map[string]any{
 			"Location": "JWTMiddleware",
 			})
-			return utils.ErrorResponse(c, http.StatusUnauthorized, "Invalid or Expired Token", http.StatusText(http.StatusUnauthorized))
-	
+			return utils.ErrorResponse(c, http.StatusUnauthorized, "Invalid or Expired Token", http.StatusText(http.StatusUnauthorized))	
 		}
 
-		claims := &auth.Claims{}
-		jwtToken, _, err := parser.NewParser().ParseUnverified(token, claims)
+		claims, jwtToken, err := auth.ValidateToken(token)
 		if err != nil{
-			slog.ErrorContext(ctx, "Invalid Jwt token used for login", "Error Details", map[string]any{
-				"Location": "JWTMiddleware",
-				"token": token,
+			slog.InfoContext(ctx, "Invalid or Expired Token", "Details", map[string]any{
+				"claims": claims,
 			})
-			return  utils.ErrorResponse(c, http.StatusBadRequest, "Invalid authorization token", http.StatusBadRequest)
+			return utils.ErrorResponse(c, http.StatusUnauthorized, "Invalid or Expired Token", http.StatusText(http.StatusUnauthorized))
 		}
 
 		cacheKey := fmt.Sprintf("Blacklist:%s", jwtToken.Signature)
@@ -42,13 +37,6 @@ func JWTMiddleware(next echo.HandlerFunc) echo.HandlerFunc{
 				"Location": "JWTMiddleware",
 			})
 			return  utils.ErrorResponse(c, http.StatusForbidden, "Revoked Authorization Token", http.StatusText(http.StatusForbidden))
-		}
-		claims, err = auth.ValidateToken(token)
-		if err != nil{
-			slog.InfoContext(ctx, "Invalid or Expired Token", "Details", map[string]any{
-				"claims": claims,
-			})
-			return utils.ErrorResponse(c, http.StatusUnauthorized, "Invalid or Expired Token", http.StatusText(http.StatusUnauthorized))
 		}
 
 		if !claims.Verified{

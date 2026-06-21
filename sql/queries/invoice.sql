@@ -50,7 +50,7 @@ SET
     status           = COALESCE($12, status), 
     updated_at       = NOW()
 WHERE id = $1 AND user_id = $2
-RETURNING business_name;
+RETURNING business_name, id;
 
 -- name: UpdateInvoiceStatus :exec
 UPDATE invoice SET status = $3, updated_at = NOW() WHERE id = $1 AND user_id = $2;

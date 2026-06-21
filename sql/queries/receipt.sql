@@ -1,6 +1,7 @@
--- name: CreateReceipt :exec
+-- name: CreateReceipt :one
 INSERT INTO receipt(invoice_id, user_id, customer_name, customer_email, customer_phone, amount_paid, payment_method, payment_date, notes)
-VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9);
+VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9)
+RETURNING id;
 
 -- name: UpdateReceipt :exec
 UPDATE receipt
@@ -16,7 +17,19 @@ SET
 WHERE id = $1 AND user_id = $2;
 
 -- name: GetReceipts :many
-SELECT * FROM receipt WHERE user_id = $1;
+SELECT * FROM receipt
+WHERE user_id = $1 
+AND created_at < $2 
+AND archived = FALSE
+ORDER BY created_at DESC 
+LIMIT 30;
+
+-- name: GetArchivedReceipts :many
+SELECT * FROM receipt
+WHERE user_id = $1 
+AND created_at < $2 
+AND archived = TRUE
+ORDER BY created_at DESC LIMIT 30;
 
 -- name: GetReceiptByID :one
 SELECT

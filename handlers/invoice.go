@@ -8,15 +8,12 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/iv-tunate/bizpapertrail/database"
-	"github.com/iv-tunate/bizpapertrail/internal/cache"
 	"github.com/iv-tunate/bizpapertrail/internal/models"
 	"github.com/iv-tunate/bizpapertrail/internal/utils"
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/jellydator/ttlcache/v3"
 	"github.com/labstack/echo"
 )
 
-var invoice_cache_key string = "INVOICE:"
 func (h *Handler) CreateInvoice(c echo.Context) error{
 	handler := "CreateInvoice"
 	ctx := context.Background()
@@ -144,8 +141,6 @@ func (h *Handler) CreateInvoice(c echo.Context) error{
 		return utils.ErrorResponse(c, http.StatusInternalServerError, "An internal Server Error occued...Please try again", "Internal Server Error")
 	}
 
-	cache_key := fmt.Sprintf("%s%v", invoice_cache_key, user_id)
-	cache.InvoicesCache.Delete(cache_key)
 	h.Logger.InfoContext(ctx, "Invoice creation successfully",
 		"Details", map[string]any {
 			"Handler": handler, 
@@ -214,7 +209,7 @@ func(h *Handler) UpdateInvoice(c echo.Context) error{
     if params.Tax != nil {
         _ = taxNumeric.Scan(fmt.Sprintf("%f", *params.Tax))
     }
-	businessName, err := qtx.UpdateInvoice(ctx, database.UpdateInvoiceParams{
+	invoice, err := qtx.UpdateInvoice(ctx, database.UpdateInvoiceParams{
 		ID: invoice_id,
 		UserID: user_id,
 		CustomerName: params.CustomerName,
@@ -236,7 +231,7 @@ func(h *Handler) UpdateInvoice(c echo.Context) error{
 			"Location": handler,
 			"user_id": user_id,
 			"invoice_id": invoice_id,
-			"BusinessName": businessName,
+			"BusinessName": invoice.BusinessName,
 		})
 		return utils.ErrorResponse(c, statusCode, msg, http.StatusText(statusCode))
 	}	
@@ -249,7 +244,7 @@ func(h *Handler) UpdateInvoice(c echo.Context) error{
 			"Location": handler,
 			"user_id": user_id,
 			"invoice_id": invoice_id,
-			"BusinessName": businessName,
+			"BusinessName": invoice.BusinessName,
 		})
 		return utils.ErrorResponse(c, statusCode, msg, http.StatusText(statusCode))
 	}	
@@ -285,7 +280,24 @@ func(h *Handler) UpdateInvoice(c echo.Context) error{
 			"Location": handler,
 			"user_id": user_id,
 			"invoice_id": invoice_id,
-			"BusinessName": businessName,
+			"BusinessName": invoice.BusinessName,
+		})
+		return utils.ErrorResponse(c, statusCode, msg, http.StatusText(statusCode))
+	}	
+
+	err = qtx.UpdateInvoiceReceiptGenerationStatusFalse(ctx, database.UpdateInvoiceReceiptGenerationStatusFalseParams{
+		ID: invoice.ID,
+		UserID: user_id,
+	})
+	
+	if err != nil {
+		statusCode, msg := utils.ParseDbError(err)
+		h.Logger.ErrorContext(ctx, "[ERROR]: An error occurred while updating invoice receipt generation status", "Details:", map[string]any{
+			"Error": msg,
+			"Location": handler,
+			"user_id": user_id,
+			"invoice_id": invoice_id,
+			"BusinessName": invoice.BusinessName,
 		})
 		return utils.ErrorResponse(c, statusCode, msg, http.StatusText(statusCode))
 	}	
@@ -297,19 +309,17 @@ func(h *Handler) UpdateInvoice(c echo.Context) error{
 				"Error": err,
 				"user_id": user_id,
 				"invoice_id": invoice_id,
-				"BusinessName": businessName,
+				"BusinessName": invoice.BusinessName,
 		})
 		return utils.ErrorResponse(c, http.StatusInternalServerError, "An internal Server Error occued...Please try again", "Internal Server Error")
 	}
 
-	cache_key := fmt.Sprintf("%s%v", invoice_cache_key, user_id)
-	cache.InvoicesCache.Delete(cache_key)
 	h.Logger.InfoContext(ctx, "Invoice update successfully",
 		"Details", map[string]any {
 			"Handler": handler, 
 			"user_id": user_id,
 			"invoice_id": invoice_id,
-			"BusinessName": businessName,
+			"BusinessName": invoice.BusinessName,
 	})
 	return  utils.SuccessResponse(c, http.StatusAccepted, "Operation Successful", nil, nil)
 }
@@ -341,7 +351,7 @@ func(h *Handler) GetUserInvoices(c echo.Context) error{
 
 		return utils.ErrorResponse(c, http.StatusBadRequest, "and error occured", err.Error())
 	}
-	cache_key := fmt.Sprintf("%s%v", invoice_cache_key, user_id)
+
 	invoices, err := h.DB.GetUserInvoices(ctx, database.GetUserInvoicesParams{
 		UserID: user_id,
 		CreatedAt: pgtype.Timestamptz{Time: params.CreatedAt, Valid: !params.CreatedAt.IsZero()},
@@ -357,7 +367,6 @@ func(h *Handler) GetUserInvoices(c echo.Context) error{
 		return utils.ErrorResponse(c, statusCode, msg, http.StatusText(statusCode))
 	}	
 
-	cache.InvoicesCache.Set(cache_key, invoices, ttlcache.DefaultTTL)
 	h.Logger.InfoContext(ctx, "User invoices fetched successfully",
 		"Details", map[string]any {
 			"Handler": handler, 
@@ -548,8 +557,6 @@ func(h *Handler) UpdateInvoiceStatus(c echo.Context) error{
 		return utils.ErrorResponse(c, statusCode, msg, http.StatusText(statusCode))
 	}	
 
-	cache_key := fmt.Sprintf("%s%v", invoice_cache_key, user_id)
-	cache.InvoicesCache.Delete(cache_key)
 	h.Logger.InfoContext(ctx, "Invoice status update successfully",
 		"Details", map[string]any {
 			"Handler": handler, 
@@ -597,8 +604,7 @@ func(h *Handler) ArchiveInvoice(c echo.Context) error{
 		})
 		return utils.ErrorResponse(c, statusCode, msg, http.StatusText(statusCode))
 	}	
-	cache_key := fmt.Sprintf("%s%v", invoice_cache_key, user_id)
-	cache.InvoicesCache.Delete(cache_key)
+
 	h.Logger.InfoContext(ctx, "Invoice archived successfully",
 		"Details", map[string]any {
 			"Handler": handler, 
@@ -646,8 +652,7 @@ func(h *Handler) UnArchiveInvoice(c echo.Context) error{
 		})
 		return utils.ErrorResponse(c, statusCode, msg, http.StatusText(statusCode))
 	}	
-	cache_key := fmt.Sprintf("%s%v", invoice_cache_key, user_id)
-	cache.InvoicesCache.Delete(cache_key)
+	
 	h.Logger.InfoContext(ctx, "Invoice unarchived successfully",
 		"Details", map[string]any {
 			"Handler": handler, 

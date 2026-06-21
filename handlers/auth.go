@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/golang-jwt/jwt/v4"
 	"github.com/iv-tunate/bizpapertrail/database"
 	"github.com/iv-tunate/bizpapertrail/internal/auth"
 	"github.com/iv-tunate/bizpapertrail/internal/cache"
@@ -219,7 +218,7 @@ func (h *Handler) Logout(c echo.Context) error {
 
 	claims := &auth.Claims{}
 
-	jwtToken, _, err := jwt.NewParser().ParseUnverified(token, claims)
+	claims, jwtToken, err := auth.ValidateToken(token)
 	if err != nil{
 		h.Logger.ErrorContext(ctx, "Invalid Jwt token used for logout", "Error Details", map[string]any{
 			"Location": "Logout",
@@ -234,6 +233,7 @@ func (h *Handler) Logout(c echo.Context) error {
 		cacheKey := fmt.Sprintf("Blacklist:%s", jwtToken.Signature)
 		cache.BlacklistedTokensCache.Set(cacheKey, true, timeLeft)
 	}
+
 
 	return utils.SuccessResponse(c, 201, "Logout Successful", nil, nil)
 }

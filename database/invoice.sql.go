@@ -283,7 +283,7 @@ SET
     status           = COALESCE($12, status), 
     updated_at       = NOW()
 WHERE id = $1 AND user_id = $2
-RETURNING business_name
+RETURNING business_name, id
 `
 
 type UpdateInvoiceParams struct {
@@ -301,7 +301,12 @@ type UpdateInvoiceParams struct {
 	Status          string         `json:"status"`
 }
 
-func (q *Queries) UpdateInvoice(ctx context.Context, arg UpdateInvoiceParams) (string, error) {
+type UpdateInvoiceRow struct {
+	BusinessName string    `json:"business_name"`
+	ID           uuid.UUID `json:"id"`
+}
+
+func (q *Queries) UpdateInvoice(ctx context.Context, arg UpdateInvoiceParams) (UpdateInvoiceRow, error) {
 	row := q.db.QueryRow(ctx, updateInvoice,
 		arg.ID,
 		arg.UserID,
@@ -316,9 +321,9 @@ func (q *Queries) UpdateInvoice(ctx context.Context, arg UpdateInvoiceParams) (s
 		arg.PoNumber,
 		arg.Status,
 	)
-	var business_name string
-	err := row.Scan(&business_name)
-	return business_name, err
+	var i UpdateInvoiceRow
+	err := row.Scan(&i.BusinessName, &i.ID)
+	return i, err
 }
 
 const updateInvoiceReceiptGenerationStatusFalse = `-- name: UpdateInvoiceReceiptGenerationStatusFalse :exec

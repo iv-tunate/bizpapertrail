@@ -39,7 +39,7 @@ func GenerateJwtToken(claims models.UserClaims)(string, error){
 	return  token.SignedString([]byte(os.Getenv("JUUT_SICKRIT")))
 }
 
-func ValidateToken(tokenStr string) (*Claims, error){
+func ValidateToken(tokenStr string) (*Claims, *jwt.Token, error){
 	claims := &Claims{}
 
 	token, err := jwt.ParseWithClaims(tokenStr, claims, func (t *jwt.Token) (any, error) {
@@ -47,9 +47,9 @@ func ValidateToken(tokenStr string) (*Claims, error){
 	})
 
 	if err != nil || !token.Valid{
-		return nil, err
+		return nil, nil, err
 	}
-	return  claims, nil
+	return  claims, token, nil
 }
 
 func GenerateRefreshToken(claims models.UserClaims) (string, error){
