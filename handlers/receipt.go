@@ -166,18 +166,22 @@ func(h *Handler) GetUserReceipts(c echo.Context) error{
 handler := "GetUserReceipts"
 	ctx := c.Request().Context()
 
-	type jsonBody struct{
-		CreatedAt time.Time `json:"created_at" validate:"required"`
+	type queryParams struct{
+		CreatedAt time.Time `query:"created_at"`
 	}
 
-	params := &jsonBody{}
+	params := &queryParams{}
 
 	if err := BindAndValidate(c, params); err != nil{
 		h.Logger.InfoContext(ctx, "Validation or binding failed", "Details", map[string]any{
 			"Handler":  handler,
 			"Error(s)": err,
 		})
-		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid or missing json body. Check and try again", err)
+		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid or missing query params. Check and try again", err)
+	}
+
+	if params.CreatedAt.IsZero() {
+		params.CreatedAt = time.Now()
 	}
 
 	user_id, err := uuid.Parse(c.Get(utils.UserIdKey).(string))
@@ -217,18 +221,22 @@ func(h *Handler) GetArchivedUserReceipts(c echo.Context) error{
 	handler := "GetArchivedUserReceipts"
 	ctx := c.Request().Context()
 
-	type jsonBody struct{
-		CreatedAt time.Time `json:"created_at" validate:"required"`
+	type queryParams struct{
+		CreatedAt time.Time `query:"created_at"`
 	}
 
-	params := &jsonBody{}
+	params := &queryParams{}
 
 	if err := BindAndValidate(c, params); err != nil{
 		h.Logger.InfoContext(ctx, "Validation or binding failed", "Details", map[string]any{
 			"Handler":  handler,
 			"Error(s)": err,
 		})
-		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid or missing json body. Check and try again", err)
+		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid or missing query params. Check and try again", err)
+	}
+
+	if params.CreatedAt.IsZero() {
+		params.CreatedAt = time.Now()
 	}
 
 	user_id, err := uuid.Parse(c.Get(utils.UserIdKey).(string))
