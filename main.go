@@ -14,6 +14,7 @@ import (
 	"github.com/iv-tunate/bizpapertrail/handlers"
 	bgworker "github.com/iv-tunate/bizpapertrail/internal/bg_worker"
 	"github.com/iv-tunate/bizpapertrail/internal/cache"
+	"github.com/iv-tunate/bizpapertrail/internal/utils/mailer"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/joho/godotenv"
 	"github.com/labstack/echo"
@@ -23,9 +24,8 @@ func main() {
 	godotenv.Load(".env")
 
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
-	env := os.Getenv("ENV");
+	env := os.Getenv("ENV")
 	slog.SetDefault(logger)
-	
 
 	port := os.Getenv("PORT")
 	if port == "" {
@@ -33,12 +33,12 @@ func main() {
 	}
 
 	db_url := os.Getenv("DB_URL")
-	if db_url == ""{
+	if db_url == "" {
 		log.Fatal("[FATAL ERROR] Database url env variable not set")
 	}
 
 	conn_pool, err := pgxpool.New(context.Background(), db_url)
-	
+
 	if err != nil {
 		log.Fatalf("[FATAL ERROR] Failure to open database connection... ERROR DETAILS: %v", err)
 	}
@@ -46,15 +46,21 @@ func main() {
 
 	db_queries := database.New(conn_pool)
 
-	h := handlers.NEW(db_queries, conn_pool, logger)
+	appMailer, err := mailer.NewMailer()
+	if err != nil {
+		logger.Error("Failed to initialize mailer configuration", "error", err)
+		os.Exit(1)
+	}
+
+	h := handlers.NEW(db_queries, conn_pool, logger, appMailer)
 
 	bgworker.StartBackgroundJob(h)
 
 	e := echo.New()
 	server := &http.Server{
-		Handler: e,
-		Addr: ":" + port,
-		ReadTimeout: 10 * time.Second,
+		Handler:      e,
+		Addr:         ":" + port,
+		ReadTimeout:  10 * time.Second,
 		WriteTimeout: 10 * time.Second,
 	}
 
@@ -67,20 +73,20 @@ func main() {
 	shutdown := make(chan os.Signal, 1)
 	signal.Notify(shutdown, os.Interrupt, syscall.SIGTERM)
 
-	go func(){
+	go func() {
 		<-shutdown
 		log.Println("Shutdown signal received")
 
-		ctx, cancel := context.WithTimeout(context.Background(), 7 * time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 7*time.Second)
 		defer cancel()
 
-		if err = server.Shutdown(ctx); err != nil{
+		if err = server.Shutdown(ctx); err != nil {
 			log.Fatalf("[FATAL ERROR]: Server forcefully shutdown: %v", err)
 		}
 	}()
 	log.Printf("starting up bizpapertrail server on PORT:%v \n\n", port)
-	slog.InfoContext(context.Background(), "bizpapertrail running", "Environment",env)
-	if err = server.ListenAndServe(); err != http.ErrServerClosed{
+	slog.InfoContext(context.Background(), "bizpapertrail running", "Environment", env)
+	if err = server.ListenAndServe(); err != http.ErrServerClosed {
 		log.Fatalf("[FATAL ERROR] :Server crashed%v", err)
 	}
 	log.Println("Gracefully Shutting down bizpapertrail server")

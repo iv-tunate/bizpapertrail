@@ -44,7 +44,7 @@ func (q *Queries) CheckUserExistsViaEmail(ctx context.Context, email string) (bo
 const createUser = `-- name: CreateUser :one
 INSERT INTO users(name, email, password, phone_number, business_name, is_admin)
 VALUES($1, $2, $3, $4, $5, $6)
-RETURNING id, email, phone_number, business_name, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted
+RETURNING id, email, name, phone_number, business_name, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted
 `
 
 type CreateUserParams struct {
@@ -59,6 +59,7 @@ type CreateUserParams struct {
 type CreateUserRow struct {
 	ID                        uuid.UUID          `json:"id"`
 	Email                     string             `json:"email"`
+	Name                      string             `json:"name"`
 	PhoneNumber               string             `json:"phone_number"`
 	BusinessName              string             `json:"business_name"`
 	IsAdmin                   bool               `json:"is_admin"`
@@ -83,6 +84,7 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (CreateU
 	err := row.Scan(
 		&i.ID,
 		&i.Email,
+		&i.Name,
 		&i.PhoneNumber,
 		&i.BusinessName,
 		&i.IsAdmin,
@@ -173,20 +175,26 @@ func (q *Queries) GetUserDetailsViaEmail(ctx context.Context, email string) (Get
 }
 
 const getUserLoginDetails = `-- name: GetUserLoginDetails :one
-SELECT id, email, password 
+SELECT id, email, name, password 
 FROM users WHERE email = $1
 `
 
 type GetUserLoginDetailsRow struct {
 	ID       uuid.UUID `json:"id"`
 	Email    string    `json:"email"`
+	Name     string    `json:"name"`
 	Password string    `json:"password"`
 }
 
 func (q *Queries) GetUserLoginDetails(ctx context.Context, email string) (GetUserLoginDetailsRow, error) {
 	row := q.db.QueryRow(ctx, getUserLoginDetails, email)
 	var i GetUserLoginDetailsRow
-	err := row.Scan(&i.ID, &i.Email, &i.Password)
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.Name,
+		&i.Password,
+	)
 	return i, err
 }
 
@@ -224,12 +232,13 @@ const verifyUserEmail = `-- name: VerifyUserEmail :one
 UPDATE users 
 SET verified = TRUE
 WHERE email = $1
-RETURNING id, email, phone_number, business_name, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted
+RETURNING id, email, name, phone_number, business_name, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted
 `
 
 type VerifyUserEmailRow struct {
 	ID                        uuid.UUID          `json:"id"`
 	Email                     string             `json:"email"`
+	Name                      string             `json:"name"`
 	PhoneNumber               string             `json:"phone_number"`
 	BusinessName              string             `json:"business_name"`
 	IsAdmin                   bool               `json:"is_admin"`
@@ -247,6 +256,7 @@ func (q *Queries) VerifyUserEmail(ctx context.Context, email string) (VerifyUser
 	err := row.Scan(
 		&i.ID,
 		&i.Email,
+		&i.Name,
 		&i.PhoneNumber,
 		&i.BusinessName,
 		&i.IsAdmin,

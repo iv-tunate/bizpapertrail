@@ -12,6 +12,7 @@ import (
 	"github.com/iv-tunate/bizpapertrail/internal/cache"
 	"github.com/iv-tunate/bizpapertrail/internal/models"
 	"github.com/iv-tunate/bizpapertrail/internal/utils"
+	"github.com/iv-tunate/bizpapertrail/internal/utils/mailer"
 	"github.com/jellydator/ttlcache/v3"
 	"github.com/labstack/echo"
 	"golang.org/x/crypto/bcrypt"
@@ -20,153 +21,168 @@ import (
 )
 
 type RegisterParam struct {
-    Name         *string `json:"name"          validate:"required"`
-    Email        *string `json:"email"          validate:"required,email_regex"`
-    Password     *string `json:"password"       validate:"required,min=8,password"`
-    BusinessName *string `json:"business_name"  validate:"required"`
-    PhoneNumber  *string `json:"phone_number"   validate:"required,phone_regex"`
+	Name         *string `json:"name"          validate:"required"`
+	Email        *string `json:"email"          validate:"required,email_regex"`
+	Password     *string `json:"password"       validate:"required,min=8,password"`
+	BusinessName *string `json:"business_name"  validate:"required"`
+	PhoneNumber  *string `json:"phone_number"   validate:"required,phone_regex"`
 }
-func (h *Handler) RegisterAdmin(c echo.Context) error{
+
+func (h *Handler) RegisterAdmin(c echo.Context) error {
 	var params RegisterParam
 	ctx := c.Request().Context()
 
-	if err := c.Bind(&params); err !=nil {
+	if err := c.Bind(&params); err != nil {
 		h.Logger.ErrorContext(ctx, "bind failed", "error", err, "Handler:", "Adminr")
 		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid json body param", http.StatusBadRequest)
 	}
 
 	if validationErrors := utils.ValidateParams(params); validationErrors != nil {
 		h.Logger.InfoContext(ctx, "Validation of registation parameter failed", "Details", map[string]any{
-			"Handler": "RegisterAdmin",
+			"Handler":  "RegisterAdmin",
 			"Error(s)": validationErrors,
-			"Email": *params.Email,
+			"Email":    *params.Email,
 		})
-    	return utils.ErrorResponse(c, http.StatusBadRequest, "validation failed", validationErrors)
+		return utils.ErrorResponse(c, http.StatusBadRequest, "validation failed", validationErrors)
 	}
 
 	hashedPassWord, err := bcrypt.GenerateFromPassword([]byte(*params.Password), bcrypt.DefaultCost)
-	if err != nil{
-		h.Logger.ErrorContext(ctx, "[ERROR]: An error occured while generating password hash", 
-		 "Details", map[string]any{
-			"Handler": "RegisterAdmin",
-			"Error(s)": err,
-			"Email": *params.Email,
-			"status_code": 500,
-		})
-		return  utils.ErrorResponse(c, http.StatusInternalServerError, "An internal Server Error occued...Please try again", "Internal Server Error")
+	if err != nil {
+		h.Logger.ErrorContext(ctx, "[ERROR]: An error occured while generating password hash",
+			"Details", map[string]any{
+				"Handler":     "RegisterAdmin",
+				"Error(s)":    err,
+				"Email":       *params.Email,
+				"status_code": 500,
+			})
+		return utils.ErrorResponse(c, http.StatusInternalServerError, "An internal Server Error occued...Please try again", "Internal Server Error")
 	}
 
 	tx, err := h.Pool.Begin(ctx)
 	defer tx.Rollback(ctx)
 
-	if err != nil{
+	if err != nil {
 		h.Logger.ErrorContext(ctx, "[ERROR] An error occured",
-			"Error Details", map[string]any {
-			"Handler": "RegisterAdmin", 
-			"Error": err,
-			"Email_Attempting Register Operation": *params.Email,
+			"Error Details", map[string]any{
+				"Handler":                             "RegisterAdmin",
+				"Error":                               err,
+				"Email_Attempting Register Operation": *params.Email,
 			},
 		)
-		return  utils.ErrorResponse(c, http.StatusInternalServerError, "An internal Server Error occued...Please try again", "Internal Server Error")
+		return utils.ErrorResponse(c, http.StatusInternalServerError, "An internal Server Error occued...Please try again", "Internal Server Error")
 	}
 
 	qtx := h.DB.WithTx(tx)
 
 	password := string(hashedPassWord)
 	caser := cases.Title(language.English, cases.NoLower)
+
 	userRow, err := qtx.CreateUser(ctx, database.CreateUserParams{
-		Name:   caser.String(*params.Name),
-		Email:  strings.ToLower(*params.Email),
-		PhoneNumber: *params.PhoneNumber,
-		BusinessName:   strings.ToUpper(*params.BusinessName),
-		IsAdmin: true,
-		Password: password,
+		Name:         caser.String(*params.Name),
+		Email:        strings.ToLower(*params.Email),
+		PhoneNumber:  *params.PhoneNumber,
+		BusinessName: strings.ToUpper(*params.BusinessName),
+		IsAdmin:      true,
+		Password:     password,
 	})
 
-	if err != nil{
+	if err != nil {
 		statusCode, msg := utils.ParseDbError(err)
 		h.Logger.ErrorContext(ctx, "[ERROR]: An error occured:", "db_error", msg, "email_attempted", *params.Email)
-		return  utils.ErrorResponse(c, statusCode, msg, http.StatusText(statusCode))
+		return utils.ErrorResponse(c, statusCode, msg, http.StatusText(statusCode))
 	}
 
 	token, err := utils.GenerateRandomToken(6)
-	if err != nil{
+	if err != nil {
 		h.Logger.ErrorContext(ctx, "[ERROR] An error occured",
-			"Error Details", map[string]any {
-			"Handler": "RegisterUser", 
-			"Error": err,
-			"Email": userRow.Email,
+			"Error Details", map[string]any{
+				"Handler": "RegisterUser",
+				"Error":   err,
+				"Email":   userRow.Email,
 			},
 		)
 		return utils.ErrorResponse(c, http.StatusInternalServerError, "An internal Server Error occued...Please try again", "Internal Server Error")
 	}
-	
+
+	mailContent := mailer.VerifyRegistrationMail(*params.Name, token)
+	err = h.Mailer.SendMailWithBrevo(ctx, userRow.Email, userRow.Name, "Verify Email Address", mailContent)
+	if err != nil {
+		h.Logger.ErrorContext(ctx, "An error occured while sending verification mail",
+			"Error Details", map[string]any{
+				"Handler": "RegisterUser",
+				"Error":   err,
+				"Email":   userRow.Email,
+			},
+		)
+		return utils.ErrorResponse(c, http.StatusInternalServerError, "An internal Server Error occued...Please try again", "Internal Server Error")
+	}
+
 	expirationTime := time.Now().Add(5 * time.Minute)
 
-	cache.StringCache.Set(utils.EmailVerificationKey(*params.Email), token, 5 * time.Minute)
-	h.Logger.InfoContext(ctx, "Verification Token successsfully generated and cached", 
-	"Details", map[string]any{
-		"Email": *params.Email,
-		"Token":token,
-		"Expiration": expirationTime,
-	})
-
-	if err := tx.Commit(ctx); err != nil{
-		h.Logger.ErrorContext(ctx, "[ERROR] An error occured while commiting the transaction",
-		"Error Details", map[string]any {
-		"Handler": "RegisterUser", 
-		"Error": err,
-		"context": ctx,
-		"Email_Attempting register operation": *params.Email,
+	cache.StringCache.Set(utils.EmailVerificationKey(*params.Email), token, 5*time.Minute)
+	h.Logger.InfoContext(ctx, "Verification Token successsfully generated and cached",
+		"Details", map[string]any{
+			"Email":      *params.Email,
+			"Token":      token,
+			"Expiration": expirationTime,
 		})
+
+	if err := tx.Commit(ctx); err != nil {
+		h.Logger.ErrorContext(ctx, "[ERROR] An error occured while commiting the transaction",
+			"Error Details", map[string]any{
+				"Handler":                             "RegisterUser",
+				"Error":                               err,
+				"context":                             ctx,
+				"Email_Attempting register operation": *params.Email,
+			})
 
 		return utils.ErrorResponse(c, http.StatusInternalServerError, "An internal Server Error occued...Please try again", "Internal Server Error")
 	}
-	h.Logger.InfoContext(ctx,"[SUCCESS] RegisterUser: User profile created...", "user_data", userRow )
-	return  utils.SuccessResponse(c, 200, "User Profile Created Successfully", userRow, nil)
+	h.Logger.InfoContext(ctx, "[SUCCESS] RegisterUser: User profile created...", "user_data", userRow)
+	return utils.SuccessResponse(c, 200, "User Profile Created Successfully", userRow, nil)
 }
 
-func (h *Handler) RegisterUser(c echo.Context) error{
+func (h *Handler) RegisterUser(c echo.Context) error {
 	var params RegisterParam
 	ctx := c.Request().Context()
 
-	if err := c.Bind(&params); err !=nil {
+	if err := c.Bind(&params); err != nil {
 		h.Logger.ErrorContext(ctx, "bind failed", "error", err, "Handler:", "RegisterUser")
 		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid json body param", http.StatusBadRequest)
 	}
-	
+
 	if validationErrors := utils.ValidateParams(params); validationErrors != nil {
-		h.Logger.InfoContext(ctx, "Validation of registation parameter failed","Details", map[string]any{
-			"Handler": "RegisterAdmin",
+		h.Logger.InfoContext(ctx, "Validation of registation parameter failed", "Details", map[string]any{
+			"Handler":  "RegisterAdmin",
 			"Error(s)": validationErrors,
-			"Email": *params.Email,
+			"Email":    *params.Email,
 		})
-    	return utils.ErrorResponse(c, http.StatusBadRequest, "validation failed", validationErrors)
+		return utils.ErrorResponse(c, http.StatusBadRequest, "validation failed", validationErrors)
 	}
 
 	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(*params.Password), bcrypt.DefaultCost)
-	if err != nil{
-		h.Logger.ErrorContext(ctx, "[ERROR]: An error occured while generating password hash", 
-		"error", err, "status_code", 500, "Details", map[string]any{
-			"Handler": "RegisterUser",
-			"Error(s)": err,
-			"Email": *params.Email,
-		})
-		return  utils.ErrorResponse(c, http.StatusInternalServerError, "An internal Server Error occued...Please try again", "Internal Server Error")
+	if err != nil {
+		h.Logger.ErrorContext(ctx, "[ERROR]: An error occured while generating password hash",
+			"error", err, "status_code", 500, "Details", map[string]any{
+				"Handler":  "RegisterUser",
+				"Error(s)": err,
+				"Email":    *params.Email,
+			})
+		return utils.ErrorResponse(c, http.StatusInternalServerError, "An internal Server Error occued...Please try again", "Internal Server Error")
 	}
 
 	tx, err := h.Pool.Begin(ctx)
 	defer tx.Rollback(ctx)
 
-	if err != nil{
+	if err != nil {
 		h.Logger.ErrorContext(ctx, "[ERROR] An error occured",
-			"Error Details", map[string]any {
-			"Handler": "RegisterUser", 
-			"Error": err,
-			"Email_Attempting Register Operation": *params.Email,
+			"Error Details", map[string]any{
+				"Handler":                             "RegisterUser",
+				"Error":                               err,
+				"Email_Attempting Register Operation": *params.Email,
 			},
 		)
-		return  utils.ErrorResponse(c, http.StatusInternalServerError, "An internal Server Error occued...Please try again", "Internal Server Error")
+		return utils.ErrorResponse(c, http.StatusInternalServerError, "An internal Server Error occued...Please try again", "Internal Server Error")
 	}
 
 	qtx := h.DB.WithTx(tx)
@@ -174,148 +190,161 @@ func (h *Handler) RegisterUser(c echo.Context) error{
 	password := string(hashedPassword)
 	caser := cases.Title(language.English, cases.NoLower)
 	userRow, err := qtx.CreateUser(ctx, database.CreateUserParams{
-		Name:   caser.String(*params.Name),
-		Email:   strings.ToLower(*params.Email),
-		PhoneNumber: *params.PhoneNumber,
-		BusinessName:   strings.ToUpper(*params.BusinessName),
-		IsAdmin: false,
-		Password: password,
+		Name:         caser.String(*params.Name),
+		Email:        strings.ToLower(*params.Email),
+		PhoneNumber:  *params.PhoneNumber,
+		BusinessName: strings.ToUpper(*params.BusinessName),
+		IsAdmin:      false,
+		Password:     password,
 	})
 
-	if err != nil{
+	if err != nil {
 		statusCode, msg := utils.ParseDbError(err)
 		h.Logger.ErrorContext(ctx, "[ERROR]: An error occured:", "db_error", msg, "email_attempted", *params.Email, "Handler", "Register User")
-		return  utils.ErrorResponse(c, statusCode, msg, http.StatusText(statusCode) )
+		return utils.ErrorResponse(c, statusCode, msg, http.StatusText(statusCode))
 	}
 
 	token, err := utils.GenerateRandomToken(6)
-	if err != nil{
+	if err != nil {
 		h.Logger.ErrorContext(ctx, "[ERROR] An error occured",
-		"Error Details", map[string]any {
-		"Handler": "Register User", 
-		"Error": err,
-		"Email": *params.Email,
-		},
+			"Error Details", map[string]any{
+				"Handler": "Register User",
+				"Error":   err,
+				"Email":   *params.Email,
+			},
 		)
 		return utils.ErrorResponse(c, http.StatusInternalServerError, "An internal Server Error occued...Please try again", "Internal Server Error")
 	}
-	
+
+	mailContent := mailer.VerifyRegistrationMail(*params.Name, token)
+	err = h.Mailer.SendMailWithBrevo(ctx, userRow.Email, userRow.Name, "Verify Email Address", mailContent)
+	if err != nil {
+		h.Logger.ErrorContext(ctx, "An error occured while sending verification mail",
+			"Error Details", map[string]any{
+				"Handler": "RegisterUser",
+				"Error":   err,
+				"Email":   userRow.Email,
+			},
+		)
+		return utils.ErrorResponse(c, http.StatusInternalServerError, "An internal Server Error occued...Please try again", "Internal Server Error")
+	}
+
 	expirationTime := time.Now().Add(5 * time.Minute)
 
-	cache.StringCache.Set(utils.EmailVerificationKey(*params.Email), token, 5 * time.Minute)
-	h.Logger.InfoContext(ctx, "Verification Token successsfully generated and cached", 
-	"Details", map[string]any{
-		"Token":token,
-		"Expiration": expirationTime,
-	})
-
-	if err := tx.Commit(ctx); err != nil{
-		h.Logger.ErrorContext(ctx, "[ERROR] An error occured while commiting the transaction",
-		"Error Details", map[string]any {
-		"Handler": "Register User", 
-		"Error": err,
-		"context": ctx,
-		"Email_Attempting register operation": *params.Email,
+	cache.StringCache.Set(utils.EmailVerificationKey(*params.Email), token, 5*time.Minute)
+	h.Logger.InfoContext(ctx, "Verification Token successsfully generated and cached",
+		"Details", map[string]any{
+			"Token":      token,
+			"Expiration": expirationTime,
 		})
+
+	if err := tx.Commit(ctx); err != nil {
+		h.Logger.ErrorContext(ctx, "[ERROR] An error occured while commiting the transaction",
+			"Error Details", map[string]any{
+				"Handler":                             "Register User",
+				"Error":                               err,
+				"context":                             ctx,
+				"Email_Attempting register operation": *params.Email,
+			})
 
 		return utils.ErrorResponse(c, http.StatusInternalServerError, "An internal Server Error occued...Please try again", "Internal Server Error")
 	}
-	h.Logger.InfoContext(ctx,"[SUCCESS] RegisterUser: User profile created...", "user_data", userRow )
-	return  utils.SuccessResponse(c, 200, "User Profile Created Successfully", userRow, nil)
+	h.Logger.InfoContext(ctx, "[SUCCESS] RegisterUser: User profile created...", "user_data", userRow)
+	return utils.SuccessResponse(c, 200, "User Profile Created Successfully", userRow, nil)
 }
 
 func (h *Handler) VerifyUser(c echo.Context) error {
 
-	type jsonBody struct{
-		Email *string `json:"email" validate:"required,email"`
-		Token *string `json:"token" validate:"required"`
+	type jsonBody struct {
+		Email            *string `json:"email" validate:"required,email"`
+		Token            *string `json:"token" validate:"required"`
 		VerificationType *string `json:"verification_type" validate:"required"`
 	}
 
 	params := jsonBody{}
 
 	ctx := c.Request().Context()
-	if err := c.Bind(&params); err != nil{
+	if err := c.Bind(&params); err != nil {
 		h.Logger.ErrorContext(ctx, "binding failed", "error", err, "Handler:", "RequestVerificationToken")
-		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid Json Body", http.StatusText(400));
+		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid Json Body", http.StatusText(400))
 	}
-	
+
 	cacheKey := utils.Tenary(*params.VerificationType == "Email", utils.EmailVerificationKey(*params.Email), utils.LoginVerificationKey(*params.Email))
-	
+
 	var item *ttlcache.Item[string, string]
-	
-	if *params.VerificationType == "resetpassword"{
+
+	if *params.VerificationType == "resetpassword" {
 		cacheKey = fmt.Sprintf("VerifyPassword:%s", *params.Email)
 		item = cache.StringCache.Get(cacheKey)
-		if item == nil || item.Value() != *params.Token{
+		if item == nil || item.Value() != *params.Token {
 			h.Logger.ErrorContext(ctx, "Missing or invalid cache item", "Details",
-				map[string]any {
-				"Handler": "VerifyUser", 
-				"UserEmail": *params.Email,
+				map[string]any{
+					"Handler":   "VerifyUser",
+					"UserEmail": *params.Email,
 				},
 			)
-			return  utils.ErrorResponse(c, http.StatusBadRequest, "Invalid or expired verification token", "Bad Request")
+			return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid or expired verification token", "Bad Request")
 		}
 		cache.StringCache.Delete(cacheKey)
 
 		cacheKey = fmt.Sprintf("AuthorizedReset:%s", *params.Email)
 		resetAuthorizationToken, _ := utils.GenerateRandomToken(32)
 
-		cache.StringCache.Set(cacheKey, resetAuthorizationToken, 10 * time.Minute)
-		
+		cache.StringCache.Set(cacheKey, resetAuthorizationToken, 10*time.Minute)
+
 		h.Logger.InfoContext(ctx, "Token verification for password reset successful", "email:", *params.Email)
-		return utils.SuccessResponse(c, 200, "Verification Successful",nil, map[string]any{
+		return utils.SuccessResponse(c, 200, "Verification Successful", nil, map[string]any{
 			"reset_token": resetAuthorizationToken,
 		})
 	}
 
 	item = cache.StringCache.Get(cacheKey)
-	if item == nil{
-			h.Logger.ErrorContext(ctx, "Missing cache item", "Details",
-			map[string]any {
-			"Handler": "VerifyUser", 
-			"UserEmail": *params.Email,
-			"CacheKey": cacheKey,
+	if item == nil {
+		h.Logger.ErrorContext(ctx, "Missing cache item", "Details",
+			map[string]any{
+				"Handler":   "VerifyUser",
+				"UserEmail": *params.Email,
+				"CacheKey":  cacheKey,
 			},
 		)
-		return  utils.ErrorResponse(c, http.StatusBadRequest, "Invalid or expired verification token", "Bad Request")
+		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid or expired verification token", "Bad Request")
 	}
 
 	tx, err := h.Pool.Begin(ctx)
 	defer tx.Rollback(ctx)
 
-	if err != nil{
+	if err != nil {
 		h.Logger.ErrorContext(ctx, "[ERROR] An error occured",
-			"Error Details", map[string]any {
-			"Handler": "VerifyUser", 
-			"Error": err,
-			"UserEmail": *params.Email,
+			"Error Details", map[string]any{
+				"Handler":   "VerifyUser",
+				"Error":     err,
+				"UserEmail": *params.Email,
 			},
 		)
-		return  utils.ErrorResponse(c, http.StatusInternalServerError, "An internal Server Error occued...Please try again", "Internal Server Error")
+		return utils.ErrorResponse(c, http.StatusInternalServerError, "An internal Server Error occued...Please try again", "Internal Server Error")
 	}
 
 	qtx := h.DB.WithTx(tx)
 
-	if item.Value() != *params.Token{
-		h.Logger.InfoContext(ctx, "Invalid Verification Token", 
-		"Details:", map[string]any{
-			"Handler": "Verify User",
-			"User Email": *params.Email,
-		})
-		return  utils.ErrorResponse(c, 400, "Invalid verification token", http.StatusBadRequest)
+	if item.Value() != *params.Token {
+		h.Logger.InfoContext(ctx, "Invalid Verification Token",
+			"Details:", map[string]any{
+				"Handler":    "Verify User",
+				"User Email": *params.Email,
+			})
+		return utils.ErrorResponse(c, 400, "Invalid verification token", http.StatusBadRequest)
 	}
 
 	var userid, email, role string
 	var verified, blacklisted bool
 	var userDetail any
-	if *params.VerificationType == "Email"{
-	
+	if *params.VerificationType == "Email" {
+
 		userRow, err := qtx.VerifyUserEmail(ctx, strings.ToLower(*params.Email))
-		if err != nil{
+		if err != nil {
 			statusCode, msg := utils.ParseDbError(err)
 			h.Logger.ErrorContext(ctx, "[ERROR]: An error occured:", "db_error", msg, "email_attempted", *params.Email)
-			return  utils.ErrorResponse(c, statusCode, msg,  http.StatusText(statusCode))
+			return utils.ErrorResponse(c, statusCode, msg, http.StatusText(statusCode))
 		}
 		userid = userRow.ID.String()
 		email = userRow.Email
@@ -324,12 +353,12 @@ func (h *Handler) VerifyUser(c echo.Context) error {
 		blacklisted = userRow.Blacklisted
 
 		userDetail = userRow
-	}else{
+	} else {
 		userRow, err := qtx.GetUserDetailsViaEmail(ctx, strings.ToLower(*params.Email))
-		if err != nil{
+		if err != nil {
 			statusCode, msg := utils.ParseDbError(err)
 			h.Logger.ErrorContext(ctx, "[ERROR]: An error occured:", "db_error", msg, "email_attempted", *params.Email)
-			return  utils.ErrorResponse(c, statusCode, msg,  http.StatusText(statusCode))
+			return utils.ErrorResponse(c, statusCode, msg, http.StatusText(statusCode))
 		}
 		userid = userRow.ID.String()
 		email = userRow.Email
@@ -341,33 +370,33 @@ func (h *Handler) VerifyUser(c echo.Context) error {
 	}
 
 	claims := models.UserClaims{
-		UserID: userid,
-		Email: email,
-		Role: role,
-		Verified: verified,
+		UserID:      userid,
+		Email:       email,
+		Role:        role,
+		Verified:    verified,
 		Blacklisted: blacklisted,
 	}
 
 	token, err := auth.GenerateJwtToken(claims)
 	refreshToken, err := auth.GenerateRefreshToken(claims)
-	if err != nil{
+	if err != nil {
 		h.Logger.ErrorContext(ctx, "[ERROR] An error occured while generating jwt token",
-			"Error Details", map[string]any {
-				"Handler": "VerifyUser", 
-				"Error": err,
-				"context": ctx,
+			"Error Details", map[string]any{
+				"Handler":   "VerifyUser",
+				"Error":     err,
+				"context":   ctx,
 				"UserEmail": *params.Email,
 			})
 		return utils.ErrorResponse(c, http.StatusInternalServerError, "An internal Server Error occued...Please try again", "Internal Server Error")
 	}
-	cache.StringCache.Set(utils.RefreshTokenKey(claims.UserID), refreshToken, 7 * 24 * time.Hour)
+	cache.StringCache.Set(utils.RefreshTokenKey(claims.UserID), refreshToken, 7*24*time.Hour)
 
 	if err := tx.Commit(ctx); err != nil {
 		h.Logger.ErrorContext(ctx, "[ERROR] An error occured while commiting the transaction",
-			"Error Details", map[string]any {
-				"Handler": "VerifyUser", 
-				"Error": err,
-				"context": ctx,
+			"Error Details", map[string]any{
+				"Handler":   "VerifyUser",
+				"Error":     err,
+				"context":   ctx,
 				"UserEmail": *params.Email,
 			})
 		return utils.ErrorResponse(c, http.StatusInternalServerError, "An internal Server Error occued...Please try again", "Internal Server Error")
@@ -376,45 +405,45 @@ func (h *Handler) VerifyUser(c echo.Context) error {
 	cache.StringCache.Delete(cacheKey)
 	h.Logger.InfoContext(ctx, "Verification Successful", "claims:", claims)
 	return utils.SuccessResponse(c, 200, "Verification Successful", userDetail, map[string]any{
-		"access_token" : token,
-		"refresh_token" : refreshToken,
+		"access_token":  token,
+		"refresh_token": refreshToken,
 	})
 }
 
-func (h *Handler) GetUserDetails(c echo.Context) error{
+func (h *Handler) GetUserDetails(c echo.Context) error {
 	user_id := c.Param("id")
 	ctx := c.Request().Context()
-	if user_id == ""{
+	if user_id == "" {
 		h.Logger.InfoContext(ctx, "Empty or invalid user id param", "Details", map[string]any{
 			"Location": "GetUserDetails",
 		})
-		return  utils.ErrorResponse(c, 400, "Empty or invalid user id param", nil)
+		return utils.ErrorResponse(c, 400, "Empty or invalid user id param", nil)
 	}
-	
+
 	cacheKey := utils.UserDetailkey(user_id)
 	item := cache.UserDetailsCache.Get(cacheKey)
 
-	if item != nil{
+	if item != nil {
 		h.Logger.InfoContext(ctx, "User Details Successfully retrieved", "Details", item.Value())
-		return  utils.SuccessResponse(c, 200, "User Details successfully retrieved", item.Value(), nil)
+		return utils.SuccessResponse(c, 200, "User Details successfully retrieved", item.Value(), nil)
 	}
-	
+
 	id, err := uuid.Parse(user_id)
-	if err != nil{
+	if err != nil {
 		h.Logger.InfoContext(ctx, "Invalid user id", "Details", map[string]any{
-		"Location": "GetUserDetails",
-		"UserId": user_id,
+			"Location": "GetUserDetails",
+			"UserId":   user_id,
 		})
 	}
 
 	userRow, err := h.DB.GetUserDetails(ctx, id)
 
-	if err != nil{
+	if err != nil {
 		statusCode, msg := utils.ParseDbError(err)
-		h.Logger.ErrorContext(ctx, "[ERROR]: An error occured:", "db_error", msg, "UserId", id )
-		return  utils.ErrorResponse(c, statusCode, msg,  http.StatusText(statusCode))
+		h.Logger.ErrorContext(ctx, "[ERROR]: An error occured:", "db_error", msg, "UserId", id)
+		return utils.ErrorResponse(c, statusCode, msg, http.StatusText(statusCode))
 	}
 	cache.UserDetailsCache.Set(cacheKey, userRow, ttlcache.DefaultTTL)
 	h.Logger.InfoContext(ctx, "User Details Successfully retrieved", "Details", userRow)
-	return  utils.SuccessResponse(c, 200, "User Details successfully retrieved", userRow, nil)
+	return utils.SuccessResponse(c, 200, "User Details successfully retrieved", userRow, nil)
 }
