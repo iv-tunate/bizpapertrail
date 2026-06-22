@@ -234,6 +234,10 @@ func (h *Handler) Logout(c echo.Context) error {
 		cache.BlacklistedTokensCache.Set(cacheKey, true, timeLeft)
 	}
 
+	h.Logger.InfoContext(ctx, "User successfully logged out and token blacklisted", "Details", map[string]any{
+		"Handler": "Logout",
+		"UserId": user_id,
+	})
 
 	return utils.SuccessResponse(c, 201, "Logout Successful", nil, nil)
 }
