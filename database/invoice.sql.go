@@ -7,7 +7,6 @@ package database
 
 import (
 	"context"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -17,6 +16,7 @@ type AddInvoiceItemsParams struct {
 	InvoiceID uuid.UUID      `json:"invoice_id"`
 	Name      string         `json:"name"`
 	Quantity  pgtype.Numeric `json:"quantity"`
+	Currency  string         `json:"currency"`
 	Unit      string         `json:"unit"`
 	UnitPrice pgtype.Numeric `json:"unit_price"`
 	Total     pgtype.Numeric `json:"total"`
@@ -51,7 +51,7 @@ type CreateInvoiceParams struct {
 	CustomerName    string         `json:"customer_name"`
 	CustomerEmail   string         `json:"customer_email"`
 	CustomerPhone   string         `json:"customer_phone"`
-	DueDate         time.Time      `json:"due_date"`
+	DueDate         pgtype.Date    `json:"due_date"`
 	Discount        pgtype.Numeric `json:"discount"`
 	Tax             pgtype.Numeric `json:"tax"`
 	Notes           string         `json:"notes"`
@@ -292,7 +292,7 @@ type UpdateInvoiceParams struct {
 	CustomerName    string         `json:"customer_name"`
 	CustomerEmail   string         `json:"customer_email"`
 	CustomerPhone   string         `json:"customer_phone"`
-	DueDate         time.Time      `json:"due_date"`
+	DueDate         pgtype.Date    `json:"due_date"`
 	Discount        pgtype.Numeric `json:"discount"`
 	Tax             pgtype.Numeric `json:"tax"`
 	Notes           string         `json:"notes"`

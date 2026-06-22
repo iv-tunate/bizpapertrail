@@ -5,8 +5,6 @@
 package database
 
 import (
-	"time"
-
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -19,7 +17,7 @@ type ArchivedInvoiceWithItem struct {
 	CustomerName    string             `json:"customer_name"`
 	CustomerEmail   string             `json:"customer_email"`
 	CustomerPhone   string             `json:"customer_phone"`
-	DueDate         time.Time          `json:"due_date"`
+	DueDate         pgtype.Date        `json:"due_date"`
 	Discount        pgtype.Numeric     `json:"discount"`
 	Tax             pgtype.Numeric     `json:"tax"`
 	Notes           string             `json:"notes"`
@@ -41,7 +39,7 @@ type InvoiceWithItem struct {
 	CustomerName    string             `json:"customer_name"`
 	CustomerEmail   string             `json:"customer_email"`
 	CustomerPhone   string             `json:"customer_phone"`
-	DueDate         time.Time          `json:"due_date"`
+	DueDate         pgtype.Date        `json:"due_date"`
 	Discount        pgtype.Numeric     `json:"discount"`
 	Tax             pgtype.Numeric     `json:"tax"`
 	Notes           string             `json:"notes"`

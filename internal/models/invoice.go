@@ -7,6 +7,7 @@ type InvoiceItemInput struct {
 	Quantity  *float64 `json:"quantity" validate:"required,gt=0"`
 	Unit      string  `json:"unit" validate:"required"`
 	UnitPrice *float64 `json:"unit_price" validate:"required,gte=0"`
+	Currency string `json:"currency" validate:"required"`
 	Total     *float64 `json:"total" validate:"required,gte=0"`
 }
 

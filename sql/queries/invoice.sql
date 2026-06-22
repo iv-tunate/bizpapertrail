@@ -4,8 +4,8 @@ VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
 RETURNING id AS invoice_id;
 
 -- name: AddInvoiceItems :copyfrom
-INSERT INTO invoice_item (invoice_id, name, quantity, unit, unit_price, total) 
-VALUES ($1, $2, $3, $4, $5, $6);
+INSERT INTO invoice_item (invoice_id, name, quantity, currency, unit, unit_price, total) 
+VALUES ($1, $2, $3, $4, $5, $6, $7);
 
 -- name: GetInvoiceById :one
 SELECT * FROM invoice_with_items WHERE invoice_id = $1;

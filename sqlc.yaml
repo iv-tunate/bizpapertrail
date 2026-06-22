@@ -25,8 +25,8 @@ sql:
             go_type: "string"
             nullable: true
           - db_type: "date"
-            go_type: "time.Time"
             nullable: true
+            go_type: "github.com/jackc/pgx/v5/pgtype.Date"
           - db_type: "numeric"
             go_type: "github.com/shopspring/decimal.Decimal"
           - db_type: "numeric"

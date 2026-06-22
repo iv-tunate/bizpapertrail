@@ -68,6 +68,10 @@ func (h *Handler) CreateInvoice(c echo.Context) error{
     if params.Tax != nil {
         _ = taxNumeric.Scan(fmt.Sprintf("%f", *params.Tax))
     }
+	var dueDate pgtype.Date
+	if params.DueDate != nil {
+		dueDate = pgtype.Date{Time: *params.DueDate, Valid: true}
+	}
 	invoice_id, err := qtx.CreateInvoice(ctx, database.CreateInvoiceParams{
 		UserID: user_id,
 		InvoiceNumber: invoice_num,
@@ -75,7 +79,7 @@ func (h *Handler) CreateInvoice(c echo.Context) error{
 		CustomerName: params.CustomerName,
 		CustomerEmail: *params.CustomerEmail,
 		CustomerPhone: params.CustomerPhone,
-		DueDate: *params.DueDate,
+		DueDate: dueDate,
 		Discount:	discountNumeric,
     	Tax:       	taxNumeric,
 		Notes: *params.Notes,
@@ -96,26 +100,27 @@ func (h *Handler) CreateInvoice(c echo.Context) error{
 	}	
 	
 	batchItems := make([]database.AddInvoiceItemsParams, len(params.Items))
-	var quantity, unit_price, total_price pgtype.Numeric
-	for i, item := range params.Items{
-		if item.Quantity != nil{
+	for i, item := range params.Items {
+		var quantity, unit_price, total_price pgtype.Numeric
+
+		if item.Quantity != nil {
 			_ = quantity.Scan(fmt.Sprintf("%f", *item.Quantity))
 		}
-
-		if item.UnitPrice != nil{
+		if item.UnitPrice != nil {
 			_ = unit_price.Scan(fmt.Sprintf("%f", *item.UnitPrice))
 		}
-
-		if item.Total != nil{
+		if item.Total != nil {
 			_ = total_price.Scan(fmt.Sprintf("%f", *item.Total))
 		}
+
 		batchItems[i] = database.AddInvoiceItemsParams{
 			InvoiceID: invoice_id,
-			Name: item.Name,
-			Quantity: quantity,
-			Unit: item.Unit,
+			Name:      item.Name,
+			Quantity:  quantity,
+			Unit:      item.Unit,
 			UnitPrice: unit_price,
-			Total: total_price,
+			Total:     total_price,
+			Currency:  item.Currency,
 		}
 	}
 	_, err = qtx.AddInvoiceItems(ctx, batchItems)
@@ -209,13 +214,19 @@ func(h *Handler) UpdateInvoice(c echo.Context) error{
     if params.Tax != nil {
         _ = taxNumeric.Scan(fmt.Sprintf("%f", *params.Tax))
     }
+
+	var dueDate pgtype.Date
+	if params.DueDate != nil {
+		dueDate = pgtype.Date{Time: *params.DueDate, Valid: true}
+	}
+
 	invoice, err := qtx.UpdateInvoice(ctx, database.UpdateInvoiceParams{
 		ID: invoice_id,
 		UserID: user_id,
 		CustomerName: params.CustomerName,
 		CustomerEmail: *params.CustomerEmail,
 		CustomerPhone: params.CustomerPhone,
-		DueDate: *params.DueDate,
+		DueDate: dueDate,
 		Status: *params.Status,
 		DeliveryAddress: *params.DeliveryAddress,
 		Notes: *params.Notes,

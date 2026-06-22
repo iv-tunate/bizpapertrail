@@ -4,7 +4,7 @@ import (
 	"github.com/iv-tunate/bizpapertrail/handlers"
 	middlewares "github.com/iv-tunate/bizpapertrail/internal/middleware"
 	"github.com/labstack/echo"
-	 middleware "github.com/labstack/echo/middleware"
+	middleware "github.com/labstack/echo/middleware"
 )
 
 func registerRoutes(e *echo.Echo, h *handlers.Handler) {
@@ -17,9 +17,9 @@ func registerRoutes(e *echo.Echo, h *handlers.Handler) {
 		ExposeHeaders: []string{"Link"},
 	}))
 
-	e.Use(middleware.Recover())
+	e.Use(middlewares.RecoverMiddleware)
+
 	api := e.Group("/api")
-	
 	
 	public := api.Group("/account")
 	public.POST("/register", h.RegisterUser)

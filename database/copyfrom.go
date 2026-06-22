@@ -32,6 +32,7 @@ func (r iteratorForAddInvoiceItems) Values() ([]interface{}, error) {
 		r.rows[0].InvoiceID,
 		r.rows[0].Name,
 		r.rows[0].Quantity,
+		r.rows[0].Currency,
 		r.rows[0].Unit,
 		r.rows[0].UnitPrice,
 		r.rows[0].Total,
@@ -43,7 +44,7 @@ func (r iteratorForAddInvoiceItems) Err() error {
 }
 
 func (q *Queries) AddInvoiceItems(ctx context.Context, arg []AddInvoiceItemsParams) (int64, error) {
-	return q.db.CopyFrom(ctx, []string{"invoice_item"}, []string{"invoice_id", "name", "quantity", "unit", "unit_price", "total"}, &iteratorForAddInvoiceItems{rows: arg})
+	return q.db.CopyFrom(ctx, []string{"invoice_item"}, []string{"invoice_id", "name", "quantity", "currency", "unit", "unit_price", "total"}, &iteratorForAddInvoiceItems{rows: arg})
 }
 
 // iteratorForAddPolicies implements pgx.CopyFromSource.
