@@ -51,7 +51,7 @@ func registerRoutes(e *echo.Echo, h *handlers.Handler) {
 	invoice.GET("/archived", h.GetArchivedUserInvoices)
 	invoice.PUT("/status/:id", h.UpdateInvoiceStatus)
 	invoice.PUT("/archive/:id", h.ArchiveInvoice)
-	invoice.PUT("unarchive/:id", h.UnArchiveInvoice)
+	invoice.PUT("/unarchive/:id", h.UnArchiveInvoice)
 	invoice.DELETE("/:id", h.DeleteInvoice)
 
 	receipt := protected.Group("/receipt")
@@ -62,7 +62,7 @@ func registerRoutes(e *echo.Echo, h *handlers.Handler) {
 	receipt.GET("/:id", h.GetReceiptById)
 	receipt.DELETE("/:id", h.DeleteReceipt)
 	receipt.PUT("/archive/:id", h.ArchiveReceipt)
-	receipt.PUT("/unarchive/:id", h.UnArchiveInvoice)
+	receipt.PUT("/unarchive/:id", h.UnArchiveReceipt)
 
 	admin := protected.Group("/admin")
 	admin.Use(middlewares.AdminMiddleWare)

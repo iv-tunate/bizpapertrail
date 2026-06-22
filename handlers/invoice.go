@@ -527,7 +527,7 @@ func(h *Handler) UpdateInvoiceStatus(c echo.Context) error{
 	handler := "UpdateInvoiceStatus"
 	ctx := c.Request().Context()
 	type jsonBody struct{
-		Status string `json:"status" validate:"required,oneof=draft,sent,cancelled,paid"`
+		Status string `json:"status" validate:"required,oneof=draft sent cancelled paid"`
 	}
 
 	params := &jsonBody{}
