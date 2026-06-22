@@ -118,7 +118,7 @@ func (q *Queries) DeleteOldInvoicesBG(ctx context.Context) error {
 }
 
 const getArchivedUserInvoices = `-- name: GetArchivedUserInvoices :many
-SELECT invoice_id, user_id, invoice_number, business_name, customer_name, customer_email, customer_phone, due_date, discount, tax, notes, delivery_address, po_number, status, archived, archived_at, created_at, updated_at, items FROM archived_invoice_with_items 
+SELECT invoice_id, user_id, invoice_number, business_name, customer_name, customer_email, customer_phone, due_date, discount, tax, notes, delivery_address, po_number, status, archived, archived_at, created_at, updated_at, receipt_generated, items FROM archived_invoice_with_items 
 WHERE user_id = $1 AND created_at < $2 
 ORDER BY created_at DESC 
 LIMIT 30
@@ -157,6 +157,7 @@ func (q *Queries) GetArchivedUserInvoices(ctx context.Context, arg GetArchivedUs
 			&i.ArchivedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.ReceiptGenerated,
 			&i.Items,
 		); err != nil {
 			return nil, err
@@ -170,7 +171,7 @@ func (q *Queries) GetArchivedUserInvoices(ctx context.Context, arg GetArchivedUs
 }
 
 const getInvoiceById = `-- name: GetInvoiceById :one
-SELECT invoice_id, user_id, invoice_number, business_name, customer_name, customer_email, customer_phone, due_date, discount, tax, notes, delivery_address, po_number, status, archived, archived_at, created_at, updated_at, items FROM invoice_with_items WHERE invoice_id = $1
+SELECT invoice_id, user_id, invoice_number, business_name, customer_name, customer_email, customer_phone, due_date, discount, tax, notes, delivery_address, po_number, status, archived, archived_at, created_at, updated_at, receipt_generated, items FROM invoice_with_items WHERE invoice_id = $1
 `
 
 func (q *Queries) GetInvoiceById(ctx context.Context, invoiceID uuid.UUID) (InvoiceWithItem, error) {
@@ -195,13 +196,14 @@ func (q *Queries) GetInvoiceById(ctx context.Context, invoiceID uuid.UUID) (Invo
 		&i.ArchivedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ReceiptGenerated,
 		&i.Items,
 	)
 	return i, err
 }
 
 const getUserInvoices = `-- name: GetUserInvoices :many
-SELECT invoice_id, user_id, invoice_number, business_name, customer_name, customer_email, customer_phone, due_date, discount, tax, notes, delivery_address, po_number, status, archived, archived_at, created_at, updated_at, items FROM invoice_with_items 
+SELECT invoice_id, user_id, invoice_number, business_name, customer_name, customer_email, customer_phone, due_date, discount, tax, notes, delivery_address, po_number, status, archived, archived_at, created_at, updated_at, receipt_generated, items FROM invoice_with_items 
 WHERE user_id = $1 AND created_at < $2 
 ORDER BY created_at DESC 
 LIMIT 30
@@ -240,6 +242,7 @@ func (q *Queries) GetUserInvoices(ctx context.Context, arg GetUserInvoicesParams
 			&i.ArchivedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.ReceiptGenerated,
 			&i.Items,
 		); err != nil {
 			return nil, err

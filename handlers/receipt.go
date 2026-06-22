@@ -72,7 +72,7 @@ func (h *Handler) GenerateReceipt(c echo.Context) error{
 
 	err = qtx.UpdateInvoiceReceiptGenerationStatusTrue(ctx, database.UpdateInvoiceReceiptGenerationStatusTrueParams{
 		UserID: user_id,
-		ID: receipt_id,
+		ID: params.InvoiceID,
 	})
 
 	if err != nil {
