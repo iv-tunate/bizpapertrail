@@ -52,11 +52,11 @@ func (h *Handler) GenerateReceipt(c echo.Context) error{
 		InvoiceID: params.InvoiceID,
 		UserID: user_id,
 		CustomerName: params.CustomerName,
-		CustomerEmail: *params.CustomerEmail,
+		CustomerEmail: utils.SafeString(params.CustomerEmail),
 		CustomerPhone: params.CustomerPhone,
 		AmountPaid: amount,
 		PaymentMethod: params.PaymentMethod,
-		Notes: *params.Notes,
+		Notes: utils.SafeString(params.Notes),
 		PaymentDate: pgtype.Timestamptz{Time: params.PaymentDate, Valid: !params.PaymentDate.IsZero()},
 	})
 
@@ -136,11 +136,11 @@ func(h *Handler) UpdateReceipt(c echo.Context) error{
 	}
 	err = h.DB.UpdateReceipt(ctx, database.UpdateReceiptParams{
 		CustomerName: params.CustomerName,
-		CustomerEmail: *params.CustomerEmail,
+		CustomerEmail: utils.SafeString(params.CustomerEmail),
 		CustomerPhone: params.CustomerPhone,
 		AmountPaid: amount,
 		PaymentMethod: params.PaymentMethod,
-		Notes: *params.Notes,
+		Notes: utils.SafeString(params.Notes),
 		PaymentDate: pgtype.Timestamptz{Time: params.PaymentDate, Valid: !params.PaymentDate.IsZero()},
 	})
 

@@ -6,3 +6,10 @@ func Tenary[T any](condition bool, res1, res2 T) T{
 	}
 	return res2
 }
+
+func SafeString(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}
