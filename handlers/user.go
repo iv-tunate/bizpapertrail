@@ -138,8 +138,8 @@ func (h *Handler) RegisterAdmin(c echo.Context) error {
 
 		return utils.ErrorResponse(c, http.StatusInternalServerError, "An internal Server Error occued...Please try again", "Internal Server Error")
 	}
-	h.Logger.InfoContext(ctx, "[SUCCESS] RegisterUser: User profile created...", "user_data", userRow)
-	return utils.SuccessResponse(c, 200, "User Profile Created Successfully", userRow, nil)
+	h.Logger.InfoContext(ctx, "[SUCCESS] RegisterUser: User profile created... An verification token sent successfully", "user_data", userRow)
+	return utils.SuccessResponse(c, 200, "Operation Successful... Please check your email to verify you account", userRow, nil)
 }
 
 func (h *Handler) RegisterUser(c echo.Context) error {
@@ -249,8 +249,8 @@ func (h *Handler) RegisterUser(c echo.Context) error {
 
 		return utils.ErrorResponse(c, http.StatusInternalServerError, "An internal Server Error occued...Please try again", "Internal Server Error")
 	}
-	h.Logger.InfoContext(ctx, "[SUCCESS] RegisterUser: User profile created...", "user_data", userRow)
-	return utils.SuccessResponse(c, 200, "User Profile Created Successfully", userRow, nil)
+	h.Logger.InfoContext(ctx, "[SUCCESS] RegisterUser: User profile created... An verification token sent successfully", "user_data", userRow)
+	return utils.SuccessResponse(c, 200, "Operation Successful... Please check your email to verify you account", userRow, nil)
 }
 
 func (h *Handler) VerifyUser(c echo.Context) error {
@@ -403,7 +403,7 @@ func (h *Handler) VerifyUser(c echo.Context) error {
 	}
 
 	cache.StringCache.Delete(cacheKey)
-	
+
 	h.Logger.InfoContext(ctx, "Verification Successful", "claims:", claims)
 	return utils.SuccessResponse(c, 200, "Verification Successful", userDetail, map[string]any{
 		"access_token":  token,
