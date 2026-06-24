@@ -9,7 +9,7 @@ import (
 
 func registerRoutes(e *echo.Echo, h *handlers.Handler) {
 	e.Use(middleware.CORSWithConfig(middleware.CORSConfig{
-		AllowOrigins:     []string{"http://localhost:3000"},
+		AllowOrigins:     []string{"http://localhost:3000", "https://bizpapertrail.netlify.app"},
 		AllowHeaders:     []string{"Content-Type", "Authorization", "Accept", "ngrok-skip-browser-warning"},
 		AllowMethods:     []string{"GET", "PUT", "POST", "DELETE", "OPTIONS"},
 		AllowCredentials: false,
