@@ -65,27 +65,28 @@ type Policy struct {
 }
 
 type ReceiptWithItem struct {
-	ReceiptID       uuid.UUID          `json:"receipt_id"`
-	AmountPaid      pgtype.Numeric     `json:"amount_paid"`
-	PaymentMethod   string             `json:"payment_method"`
-	PaymentDate     pgtype.Timestamptz `json:"payment_date"`
-	ReceiptNotes    string             `json:"receipt_notes"`
-	ReceiptIssuedAt pgtype.Timestamptz `json:"receipt_issued_at"`
-	CustomerEmail   string             `json:"customer_email"`
-	CustomerName    string             `json:"customer_name"`
-	CustomerPhone   string             `json:"customer_phone"`
-	UserID          uuid.UUID          `json:"user_id"`
-	BusinessName    string             `json:"business_name"`
-	Discount        pgtype.Numeric     `json:"discount"`
-	Tax             pgtype.Numeric     `json:"tax"`
-	DeliveryAddress string             `json:"delivery_address"`
-	PoNumber        string             `json:"po_number"`
-	InvoiceNumber   string             `json:"invoice_number"`
-	InvoiceNotes    string             `json:"invoice_notes"`
-	Items           interface{}        `json:"items"`
-	Currency        string             `json:"currency"`
-	Archived        bool               `json:"archived"`
-	ArchivedAt      pgtype.Timestamptz `json:"archived_at"`
+	ReceiptID        uuid.UUID          `json:"receipt_id"`
+	AmountPaid       pgtype.Numeric     `json:"amount_paid"`
+	PaymentMethod    string             `json:"payment_method"`
+	PaymentDate      pgtype.Timestamptz `json:"payment_date"`
+	ReceiptNotes     string             `json:"receipt_notes"`
+	ReceiptIssuedAt  pgtype.Timestamptz `json:"receipt_issued_at"`
+	CustomerEmail    string             `json:"customer_email"`
+	CustomerName     string             `json:"customer_name"`
+	CustomerPhone    string             `json:"customer_phone"`
+	UserID           uuid.UUID          `json:"user_id"`
+	BusinessName     string             `json:"business_name"`
+	Discount         pgtype.Numeric     `json:"discount"`
+	Tax              pgtype.Numeric     `json:"tax"`
+	DeliveryAddress  string             `json:"delivery_address"`
+	PoNumber         string             `json:"po_number"`
+	InvoiceNumber    string             `json:"invoice_number"`
+	InvoiceNotes     string             `json:"invoice_notes"`
+	Items            interface{}        `json:"items"`
+	Currency         string             `json:"currency"`
+	Archived         bool               `json:"archived"`
+	ArchivedAt       pgtype.Timestamptz `json:"archived_at"`
+	ReceiptGenerated pgtype.Bool        `json:"receipt_generated"`
 }
 
 type UserPolicy struct {

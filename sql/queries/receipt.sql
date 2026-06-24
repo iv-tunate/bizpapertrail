@@ -9,10 +9,9 @@ SET
     customer_name = COALESCE($3, customer_name),
     customer_email = COALESCE($4, customer_email),
     customer_phone = COALESCE($5, customer_phone),
-    amount_paid = COALESCE($6, amount_paid),
-    payment_method = COALESCE($7, payment_method),
-    payment_date = COALESCE($8, payment_date),
-    notes = COALESCE($9, notes),
+    payment_method = COALESCE($6, payment_method),
+    payment_date = COALESCE($7, payment_date),
+    notes = COALESCE($8, notes),
     updated_at = NOW()
 WHERE id = $1 AND user_id = $2;
 

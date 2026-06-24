@@ -151,7 +151,6 @@ func (h *Handler) UpdateReceipt(c echo.Context) error {
 		CustomerName:  params.CustomerName,
 		CustomerEmail: utils.SafeString(params.CustomerEmail),
 		CustomerPhone: params.CustomerPhone,
-		AmountPaid:    amount,
 		PaymentMethod: params.PaymentMethod,
 		Notes:         utils.SafeString(params.Notes),
 		PaymentDate:   pgtype.Timestamptz{Time: params.PaymentDate, Valid: !params.PaymentDate.IsZero()},
