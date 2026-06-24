@@ -40,24 +40,22 @@ jobs:
 
       - name: Run container and test /health endpoint
         run: |
-          # Start container with env file
           docker run -d \
             --name bizpapertrail_test \
             --env-file .env \
-            -p 8080:8080 \
+            -p 3400:3400 \
             fortunateomonuwa/bizpapertrail:${{ github.sha }}
 
-          # Wait for it to be ready (up to 30s)
           echo "Waiting for server to start..."
-          for i in $(seq 1 15); do
-            if curl -sf http://localhost:8080/health; then
+          for i in $(seq 1 20); do
+            if curl -sf http://localhost:3400/health; then
               echo "Health check passed ✅"
               break
             fi
             echo "Attempt $i failed, retrying in 2s..."
             sleep 2
-            if [ $i -eq 15 ]; then
-              echo "Health check failed after 30s ❌"
+            if [ $i -eq 20 ]; then
+              echo "Health check failed after 40s ❌"
               docker logs bizpapertrail_test
               docker stop bizpapertrail_test
               exit 1
