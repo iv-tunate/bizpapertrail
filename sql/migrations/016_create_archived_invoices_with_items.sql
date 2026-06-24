@@ -26,7 +26,6 @@ SELECT
         'item_name', ii.name,
         'quantity', ii.quantity,
         'unit_price', ii.unit_price,
-        'currency', ii.currency,
         'total', ii.total
       )
     ) FILTER (WHERE ii.id IS NOT NULL),
