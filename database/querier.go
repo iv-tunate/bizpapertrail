@@ -18,6 +18,7 @@ type Querier interface {
 	AddUserPolicy(ctx context.Context, arg AddUserPolicyParams) (UserPolicy, error)
 	ArchiveInvoice(ctx context.Context, arg ArchiveInvoiceParams) error
 	ArchiveReceipt(ctx context.Context, arg ArchiveReceiptParams) error
+	BlacklistUser(ctx context.Context, id uuid.UUID) (BlacklistUserRow, error)
 	ChangePassword(ctx context.Context, arg ChangePasswordParams) error
 	CheckUserExistsViaEmail(ctx context.Context, email string) (bool, error)
 	CreateInvoice(ctx context.Context, arg CreateInvoiceParams) (uuid.UUID, error)
@@ -29,6 +30,7 @@ type Querier interface {
 	DeleteOldReceipts(ctx context.Context) error
 	DeletePolicy(ctx context.Context, id uuid.UUID) (Policy, error)
 	DeleteReceipt(ctx context.Context, arg DeleteReceiptParams) (uuid.UUID, error)
+	GetAllUsers(ctx context.Context) ([]GetAllUsersRow, error)
 	GetArchivedReceipts(ctx context.Context, arg GetArchivedReceiptsParams) ([]ReceiptWithItem, error)
 	GetArchivedUserInvoices(ctx context.Context, arg GetArchivedUserInvoicesParams) ([]ArchivedInvoiceWithItem, error)
 	GetInvoiceById(ctx context.Context, invoiceID uuid.UUID) (InvoiceWithItem, error)
@@ -46,6 +48,7 @@ type Querier interface {
 	RemoveUserPolicy(ctx context.Context, arg RemoveUserPolicyParams) error
 	UnarchiveInvoice(ctx context.Context, arg UnarchiveInvoiceParams) error
 	UnarchiveReceipt(ctx context.Context, arg UnarchiveReceiptParams) error
+	UnblacklistUser(ctx context.Context, id uuid.UUID) (UnblacklistUserRow, error)
 	UpdateAllowDeleteStatus(ctx context.Context, arg UpdateAllowDeleteStatusParams) error
 	UpdateInvoice(ctx context.Context, arg UpdateInvoiceParams) (UpdateInvoiceRow, error)
 	UpdateInvoiceReceiptGenerationStatusFalse(ctx context.Context, arg UpdateInvoiceReceiptGenerationStatusFalseParams) error

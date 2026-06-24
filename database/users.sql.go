@@ -12,6 +12,48 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const blacklistUser = `-- name: BlacklistUser :one
+UPDATE users
+SET blacklisted = TRUE, updated_at = NOW()
+WHERE id = $1
+RETURNING id, email, name, phone_number, business_name, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted
+`
+
+type BlacklistUserRow struct {
+	ID                        uuid.UUID          `json:"id"`
+	Email                     string             `json:"email"`
+	Name                      string             `json:"name"`
+	PhoneNumber               string             `json:"phone_number"`
+	BusinessName              string             `json:"business_name"`
+	IsAdmin                   bool               `json:"is_admin"`
+	Premium                   bool               `json:"premium"`
+	AllowDeleteInvoiceReceipt bool               `json:"allow_delete_invoice_receipt"`
+	CreatedAt                 pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt                 pgtype.Timestamptz `json:"updated_at"`
+	Verified                  bool               `json:"verified"`
+	Blacklisted               bool               `json:"blacklisted"`
+}
+
+func (q *Queries) BlacklistUser(ctx context.Context, id uuid.UUID) (BlacklistUserRow, error) {
+	row := q.db.QueryRow(ctx, blacklistUser, id)
+	var i BlacklistUserRow
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.Name,
+		&i.PhoneNumber,
+		&i.BusinessName,
+		&i.IsAdmin,
+		&i.Premium,
+		&i.AllowDeleteInvoiceReceipt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Verified,
+		&i.Blacklisted,
+	)
+	return i, err
+}
+
 const changePassword = `-- name: ChangePassword :exec
 UPDATE users
 SET password = $1
@@ -96,6 +138,60 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (CreateU
 		&i.Blacklisted,
 	)
 	return i, err
+}
+
+const getAllUsers = `-- name: GetAllUsers :many
+SELECT id, email, name, phone_number, business_name, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted
+FROM users
+ORDER BY created_at DESC
+`
+
+type GetAllUsersRow struct {
+	ID                        uuid.UUID          `json:"id"`
+	Email                     string             `json:"email"`
+	Name                      string             `json:"name"`
+	PhoneNumber               string             `json:"phone_number"`
+	BusinessName              string             `json:"business_name"`
+	IsAdmin                   bool               `json:"is_admin"`
+	Premium                   bool               `json:"premium"`
+	AllowDeleteInvoiceReceipt bool               `json:"allow_delete_invoice_receipt"`
+	CreatedAt                 pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt                 pgtype.Timestamptz `json:"updated_at"`
+	Verified                  bool               `json:"verified"`
+	Blacklisted               bool               `json:"blacklisted"`
+}
+
+func (q *Queries) GetAllUsers(ctx context.Context) ([]GetAllUsersRow, error) {
+	rows, err := q.db.Query(ctx, getAllUsers)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetAllUsersRow
+	for rows.Next() {
+		var i GetAllUsersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Email,
+			&i.Name,
+			&i.PhoneNumber,
+			&i.BusinessName,
+			&i.IsAdmin,
+			&i.Premium,
+			&i.AllowDeleteInvoiceReceipt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Verified,
+			&i.Blacklisted,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const getUserDetails = `-- name: GetUserDetails :one
@@ -200,6 +296,48 @@ func (q *Queries) GetUserLoginDetails(ctx context.Context, email string) (GetUse
 		&i.Password,
 		&i.LastLoginDevice,
 		&i.IsAdmin,
+		&i.Verified,
+		&i.Blacklisted,
+	)
+	return i, err
+}
+
+const unblacklistUser = `-- name: UnblacklistUser :one
+UPDATE users
+SET blacklisted = FALSE, updated_at = NOW()
+WHERE id = $1
+RETURNING id, email, name, phone_number, business_name, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted
+`
+
+type UnblacklistUserRow struct {
+	ID                        uuid.UUID          `json:"id"`
+	Email                     string             `json:"email"`
+	Name                      string             `json:"name"`
+	PhoneNumber               string             `json:"phone_number"`
+	BusinessName              string             `json:"business_name"`
+	IsAdmin                   bool               `json:"is_admin"`
+	Premium                   bool               `json:"premium"`
+	AllowDeleteInvoiceReceipt bool               `json:"allow_delete_invoice_receipt"`
+	CreatedAt                 pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt                 pgtype.Timestamptz `json:"updated_at"`
+	Verified                  bool               `json:"verified"`
+	Blacklisted               bool               `json:"blacklisted"`
+}
+
+func (q *Queries) UnblacklistUser(ctx context.Context, id uuid.UUID) (UnblacklistUserRow, error) {
+	row := q.db.QueryRow(ctx, unblacklistUser, id)
+	var i UnblacklistUserRow
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.Name,
+		&i.PhoneNumber,
+		&i.BusinessName,
+		&i.IsAdmin,
+		&i.Premium,
+		&i.AllowDeleteInvoiceReceipt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
 		&i.Verified,
 		&i.Blacklisted,
 	)

@@ -448,3 +448,70 @@ func (h *Handler) GetUserDetails(c echo.Context) error {
 	h.Logger.InfoContext(ctx, "User Details Successfully retrieved", "Details", userRow)
 	return utils.SuccessResponse(c, 200, "User Details successfully retrieved", userRow, nil)
 }
+
+func (h *Handler) GetAllUsers(c echo.Context) error {
+	ctx := c.Request().Context()
+	
+	users, err := h.DB.GetAllUsers(ctx)
+	if err != nil {
+		statusCode, msg := utils.ParseDbError(err)
+		h.Logger.ErrorContext(ctx, "[ERROR]: Failed to get all users", "db_error", msg)
+		return utils.ErrorResponse(c, statusCode, msg, http.StatusText(statusCode))
+	}
+	
+	return utils.SuccessResponse(c, 200, "Users successfully retrieved", users, nil)
+}
+
+func (h *Handler) BlacklistUser(c echo.Context) error {
+	ctx := c.Request().Context()
+	userId := c.Param("id")
+	if userId == "" {
+		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid user ID", nil)
+	}
+
+	id, err := uuid.Parse(userId)
+	if err != nil {
+		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid user ID format", nil)
+	}
+
+	user, err := h.DB.BlacklistUser(ctx, id)
+	if err != nil {
+		statusCode, msg := utils.ParseDbError(err)
+		h.Logger.ErrorContext(ctx, "[ERROR]: Failed to blacklist user", "db_error", msg, "user_id", id)
+		return utils.ErrorResponse(c, statusCode, msg, http.StatusText(statusCode))
+	}
+
+	// Update cache
+	cacheKey := utils.UserDetailkey(userId)
+	cache.UserDetailsCache.Delete(cacheKey)
+
+	h.Logger.InfoContext(ctx, "User successfully blacklisted", "user_id", id)
+	return utils.SuccessResponse(c, 200, "User successfully blacklisted", user, nil)
+}
+
+func (h *Handler) UnblacklistUser(c echo.Context) error {
+	ctx := c.Request().Context()
+	userId := c.Param("id")
+	if userId == "" {
+		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid user ID", nil)
+	}
+
+	id, err := uuid.Parse(userId)
+	if err != nil {
+		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid user ID format", nil)
+	}
+
+	user, err := h.DB.UnblacklistUser(ctx, id)
+	if err != nil {
+		statusCode, msg := utils.ParseDbError(err)
+		h.Logger.ErrorContext(ctx, "[ERROR]: Failed to unblacklist user", "db_error", msg, "user_id", id)
+		return utils.ErrorResponse(c, statusCode, msg, http.StatusText(statusCode))
+	}
+
+	// Update cache
+	cacheKey := utils.UserDetailkey(userId)
+	cache.UserDetailsCache.Delete(cacheKey)
+
+	h.Logger.InfoContext(ctx, "User successfully unblacklisted", "user_id", id)
+	return utils.SuccessResponse(c, 200, "User successfully unblacklisted", user, nil)
+}

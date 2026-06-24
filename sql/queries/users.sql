@@ -44,3 +44,20 @@ SET premium = $2 WHERE id = $1;
 -- name: UpdateAllowDeleteStatus :exec
 UPDATE users
 SET allow_delete_invoice_receipt = $2 WHERE id = $1;
+
+-- name: GetAllUsers :many
+SELECT id, email, name, phone_number, business_name, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted
+FROM users
+ORDER BY created_at DESC;
+
+-- name: BlacklistUser :one
+UPDATE users
+SET blacklisted = TRUE, updated_at = NOW()
+WHERE id = $1
+RETURNING id, email, name, phone_number, business_name, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted;
+
+-- name: UnblacklistUser :one
+UPDATE users
+SET blacklisted = FALSE, updated_at = NOW()
+WHERE id = $1
+RETURNING id, email, name, phone_number, business_name, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted;
