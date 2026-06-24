@@ -44,7 +44,7 @@ func (h *Handler) GenerateReceipt(c echo.Context) error {
 
 	var amount pgtype.Numeric
 	if params.AmountPaid != nil {
-		_ = amount.Scan(fmt.Sprintf("%v", params.AmountPaid))
+		_ = amount.Scan(fmt.Sprintf("%v", *params.AmountPaid))
 	}
 
 	receipt_id, err := qtx.CreateReceipt(ctx, database.CreateReceiptParams{
@@ -60,9 +60,9 @@ func (h *Handler) GenerateReceipt(c echo.Context) error {
 	})
 
 	if err != nil {
-		statusCode, msg := utils.ParseDbError(err)
+		statusCode, _ := utils.ParseDbError(err)
 		h.Logger.ErrorContext(ctx, "[ERROR]: An error occurred while saving receipt details", "Details:", map[string]any{
-			"Error":    msg,
+			"Error":    err,
 			"Location": handler,
 			"user_id":  user_id,
 		})
@@ -119,6 +119,17 @@ func (h *Handler) UpdateReceipt(c echo.Context) error {
 		return utils.ErrorResponse(c, http.StatusBadRequest, "and error occured", err.Error())
 	}
 
+	receipt_id, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		h.Logger.InfoContext(ctx, "unable to parse invalid receipt id", "Details", map[string]any{
+			"Location":   handler,
+			"UserId":     user_id,
+			"receipt_id": receipt_id,
+		})
+
+		return utils.ErrorResponse(c, http.StatusBadRequest, "and error occured", err.Error())
+	}
+
 	params := &models.UpdateReceiptRequest{}
 
 	if err := BindAndValidate(c, params); err != nil {
@@ -131,9 +142,12 @@ func (h *Handler) UpdateReceipt(c echo.Context) error {
 
 	var amount pgtype.Numeric
 	if params.AmountPaid != nil {
-		_ = amount.Scan(fmt.Sprintf("%v", params.AmountPaid))
+		_ = amount.Scan(fmt.Sprintf("%v", *params.AmountPaid))
 	}
+
 	err = h.DB.UpdateReceipt(ctx, database.UpdateReceiptParams{
+		ID:            receipt_id,
+		UserID:        user_id,
 		CustomerName:  params.CustomerName,
 		CustomerEmail: utils.SafeString(params.CustomerEmail),
 		CustomerPhone: params.CustomerPhone,
@@ -144,13 +158,13 @@ func (h *Handler) UpdateReceipt(c echo.Context) error {
 	})
 
 	if err != nil {
-		statusCode, msg := utils.ParseDbError(err)
+		statusCode, _ := utils.ParseDbError(err)
 		h.Logger.ErrorContext(ctx, "[ERROR]: An error occurred while updating receipt details", "Details:", map[string]any{
-			"Error":    msg,
+			"Error":    err,
 			"Location": handler,
 			"user_id":  user_id,
 		})
-		return utils.ErrorResponse(c, statusCode, msg, http.StatusText(statusCode))
+		return utils.ErrorResponse(c, statusCode, "Internal server error", http.StatusText(statusCode))
 	}
 
 	h.Logger.InfoContext(ctx, "Receipt updated successfully",
@@ -194,18 +208,18 @@ func (h *Handler) GetUserReceipts(c echo.Context) error {
 	}
 
 	receipts, err := h.DB.GetReceipts(ctx, database.GetReceiptsParams{
-		UserID:    user_id,
-		CreatedAt: pgtype.Timestamptz{Time: params.CreatedAt, Valid: !params.CreatedAt.IsZero()},
+		UserID:          user_id,
+		ReceiptIssuedAt: pgtype.Timestamptz{Time: params.CreatedAt, Valid: !params.CreatedAt.IsZero()},
 	})
 
 	if err != nil {
-		statusCode, msg := utils.ParseDbError(err)
+		statusCode, _ := utils.ParseDbError(err)
 		h.Logger.ErrorContext(ctx, "[ERROR]: An error occurred while fetching user receipts", "Details:", map[string]any{
-			"Error":    msg,
+			"Error":    err,
 			"Location": handler,
 			"user_id":  user_id,
 		})
-		return utils.ErrorResponse(c, statusCode, msg, http.StatusText(statusCode))
+		return utils.ErrorResponse(c, statusCode, "An internal server error occured", http.StatusText(statusCode))
 	}
 
 	h.Logger.InfoContext(ctx, "User receipts fetched successfully",
@@ -249,8 +263,8 @@ func (h *Handler) GetArchivedUserReceipts(c echo.Context) error {
 	}
 
 	receipts, err := h.DB.GetArchivedReceipts(ctx, database.GetArchivedReceiptsParams{
-		UserID:    user_id,
-		CreatedAt: pgtype.Timestamptz{Time: params.CreatedAt, Valid: !params.CreatedAt.IsZero()},
+		UserID:          user_id,
+		ReceiptIssuedAt: pgtype.Timestamptz{Time: params.CreatedAt, Valid: !params.CreatedAt.IsZero()},
 	})
 
 	if err != nil {
@@ -295,8 +309,8 @@ func (h *Handler) GetReceiptById(c echo.Context) error {
 	}
 
 	receipt, err := h.DB.GetReceiptByID(ctx, database.GetReceiptByIDParams{
-		ID:     receipt_id,
-		UserID: user_id,
+		ReceiptID: receipt_id,
+		UserID:    user_id,
 	})
 	if err != nil {
 		statusCode, msg := utils.ParseDbError(err)
@@ -340,7 +354,12 @@ func (h *Handler) DeleteReceipt(c echo.Context) error {
 		return utils.ErrorResponse(c, http.StatusBadRequest, "and error occured", err.Error())
 	}
 
-	err = h.DB.DeleteReceipt(ctx, database.DeleteReceiptParams{
+	tx, err := h.Pool.Begin(ctx)
+	defer tx.Rollback(ctx)
+
+	qtx := h.DB.WithTx(tx)
+
+	invoice_id, err := qtx.DeleteReceipt(ctx, database.DeleteReceiptParams{
 		ID:     receipt_id,
 		UserID: user_id,
 	})
@@ -355,6 +374,27 @@ func (h *Handler) DeleteReceipt(c echo.Context) error {
 		return utils.ErrorResponse(c, statusCode, msg, http.StatusText(statusCode))
 	}
 
+	err = qtx.UpdateInvoiceReceiptGenerationStatusFalse(ctx, database.UpdateInvoiceReceiptGenerationStatusFalseParams{
+		ID:     invoice_id,
+		UserID: user_id,
+	})
+	if err != nil {
+		statusCode, msg := utils.ParseDbError(err)
+		h.Logger.ErrorContext(ctx, "[ERROR]: An error occurred while updating invoice receipt generation status", "Details:", map[string]any{
+			"Error":      msg,
+			"Location":   handler,
+			"receipt_id": receipt_id,
+		})
+		return utils.ErrorResponse(c, statusCode, msg, http.StatusText(statusCode))
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		h.Logger.ErrorContext(ctx, "[ERROR]: An error occurred while committing transaction", "Details:", map[string]any{
+			"Error":    err.Error(),
+			"Location": handler,
+		})
+		return utils.ErrorResponse(c, http.StatusInternalServerError, "An error occured", err.Error())
+	}
 	h.Logger.InfoContext(ctx, "receipt deleted successfully",
 		"Details", map[string]any{
 			"Handler":    handler,

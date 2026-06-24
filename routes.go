@@ -9,18 +9,18 @@ import (
 
 func registerRoutes(e *echo.Echo, h *handlers.Handler) {
 	e.Use(middleware.CORSWithConfig(middleware.CORSConfig{
-		AllowOrigins: []string{"http://localhost:3000"},
-		AllowHeaders: []string{"Content-Type", "Authorization", "Accept", "ngrok-skip-browser-warning"},
-		AllowMethods: []string{"GET", "PUT", "POST", "DELETE", "OPTIONS"},
+		AllowOrigins:     []string{"http://localhost:3000"},
+		AllowHeaders:     []string{"Content-Type", "Authorization", "Accept", "ngrok-skip-browser-warning"},
+		AllowMethods:     []string{"GET", "PUT", "POST", "DELETE", "OPTIONS"},
 		AllowCredentials: false,
-		MaxAge: 300,
-		ExposeHeaders: []string{"Link"},
+		MaxAge:           300,
+		ExposeHeaders:    []string{"Link"},
 	}))
 
 	e.Use(middlewares.RecoverMiddleware)
 
 	api := e.Group("/api")
-	
+
 	public := api.Group("/account")
 	public.POST("/register", h.RegisterUser)
 	public.PUT("/verify", h.VerifyUser)
@@ -32,11 +32,11 @@ func registerRoutes(e *echo.Echo, h *handlers.Handler) {
 
 	protected := api.Group("")
 	protected.Use(middlewares.JWTMiddleware)
-	
+
 	auth := protected.Group("/auth")
 	auth.POST("/refresh", h.RefreshJwtToken)
 	auth.POST("/logout", h.Logout)
-	
+
 	user := protected.Group("/user")
 	user.GET("/:id", h.GetUserDetails)
 	user.POST("/policies/:id", h.AddUserPolicies)
@@ -56,7 +56,7 @@ func registerRoutes(e *echo.Echo, h *handlers.Handler) {
 
 	receipt := protected.Group("/receipt")
 	receipt.POST("", h.GenerateReceipt)
-	receipt.PUT("", h.UpdateReceipt)
+	receipt.PUT("/:id", h.UpdateReceipt)
 	receipt.GET("/archived", h.GetArchivedUserReceipts)
 	receipt.GET("", h.GetUserReceipts)
 	receipt.GET("/:id", h.GetReceiptById)

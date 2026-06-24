@@ -6,54 +6,33 @@ RETURNING id;
 -- name: UpdateReceipt :exec
 UPDATE receipt
 SET 
-    customer_name = COALESCE($1, customer_name),
-    customer_email = COALESCE($2, customer_email),
-    customer_phone = COALESCE($3, customer_phone),
-    amount_paid = COALESCE($4, amount_paid),
-    payment_method = COALESCE($5, payment_method),
-    payment_date = COALESCE($6, payment_date),
-    notes = COALESCE($7, notes),
+    customer_name = COALESCE($3, customer_name),
+    customer_email = COALESCE($4, customer_email),
+    customer_phone = COALESCE($5, customer_phone),
+    amount_paid = COALESCE($6, amount_paid),
+    payment_method = COALESCE($7, payment_method),
+    payment_date = COALESCE($8, payment_date),
+    notes = COALESCE($9, notes),
     updated_at = NOW()
 WHERE id = $1 AND user_id = $2;
 
 -- name: GetReceipts :many
-SELECT * FROM receipt
+SELECT * FROM receipt_with_items
 WHERE user_id = $1 
-AND created_at < $2 
+AND receipt_issued_at < $2 
 AND archived = FALSE
-ORDER BY created_at DESC 
+ORDER BY receipt_issued_at DESC 
 LIMIT 30;
 
 -- name: GetArchivedReceipts :many
-SELECT * FROM receipt
+SELECT * FROM receipt_with_items
 WHERE user_id = $1 
-AND created_at < $2 
+AND receipt_issued_at < $2 
 AND archived = TRUE
-ORDER BY created_at DESC LIMIT 30;
+ORDER BY receipt_issued_at DESC LIMIT 30;
 
 -- name: GetReceiptByID :one
-SELECT
-    r.id AS receipt_id,
-    r.amount_paid,
-    r.payment_method,
-    r.payment_date,
-    r.notes AS receipt_notes,
-    r.created_at AS receipt_issued_at,
-    i.customer_email,
-    i.customer_name,
-    i.customer_phone,
-    i.user_id,
-    i.business_name,
-    i.discount,
-    i.tax,
-    i.delivery_address,
-    i.po_number,
-    i.invoice_number,
-    i.notes AS invoice_notes,
-    i.items
-FROM receipt r
-INNER JOIN invoice_with_items i ON r.invoice_id = i.invoice_id
-WHERE r.id = $1 AND i.user_id = $2;
+SELECT * FROM receipt_with_items WHERE receipt_id = $1 AND user_id = $2;
 
 -- name: DeleteOldReceipts :exec
 DELETE FROM receipt r
@@ -63,8 +42,9 @@ AND i.archived = TRUE
 AND i.archived_at < NOW() - INTERVAL '6 months'
 AND u.allow_delete_invoice_receipt = TRUE; 
 
--- name: DeleteReceipt :exec
-DELETE FROM receipt WHERE user_id = $1 AND id = $2;
+-- name: DeleteReceipt :one
+DELETE FROM receipt WHERE user_id = $1 AND id = $2
+RETURNING invoice_id;
 
 -- name: ArchiveReceipt :exec
 UPDATE receipt

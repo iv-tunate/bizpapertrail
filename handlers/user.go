@@ -403,6 +403,7 @@ func (h *Handler) VerifyUser(c echo.Context) error {
 	}
 
 	cache.StringCache.Delete(cacheKey)
+	
 	h.Logger.InfoContext(ctx, "Verification Successful", "claims:", claims)
 	return utils.SuccessResponse(c, 200, "Verification Successful", userDetail, map[string]any{
 		"access_token":  token,

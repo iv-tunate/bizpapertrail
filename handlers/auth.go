@@ -175,8 +175,9 @@ func (h *Handler) RequestVerificationToken(c echo.Context) error {
 
 func (h *Handler) Login(c echo.Context) error {
 	type body struct {
-		Email    *string `json:"email" validate:"required,email"`
-		Password *string `json:"password" validate:"required"`
+		Email       *string `json:"email" validate:"required,email"`
+		Password    *string `json:"password" validate:"required"`
+		LoginDevice *string `json:"login_device" validate:"required"`
 	}
 
 	param := &body{}
@@ -200,41 +201,101 @@ func (h *Handler) Login(c echo.Context) error {
 		return utils.ErrorResponse(c, 400, "Incorrect email or password", http.StatusText(400))
 	}
 
-	token, err := utils.GenerateRandomToken(6)
-	if err != nil {
-		h.Logger.ErrorContext(ctx, "[ERROR] An error occured",
-			"Error Details", map[string]any{
-				"Handler": "Login",
-				"Error":   err,
-				"Email":   *param.Email,
-			},
-		)
-		return utils.ErrorResponse(c, http.StatusInternalServerError, "An internal Server Error occued...Please try again", "Internal Server Error")
+	if !strings.EqualFold(userRow.LastLoginDevice, *param.LoginDevice) {
+
+		token, err := utils.GenerateRandomToken(6)
+		if err != nil {
+			h.Logger.ErrorContext(ctx, "[ERROR] An error occured",
+				"Error Details", map[string]any{
+					"Handler": "Login",
+					"Error":   err,
+					"Email":   *param.Email,
+				},
+			)
+			return utils.ErrorResponse(c, http.StatusInternalServerError, "An internal Server Error occued...Please try again", "Internal Server Error")
+		}
+
+		emailContent := mailer.LoginMail(userRow.Name, token)
+		err = h.Mailer.SendMailWithBrevo(ctx, userRow.Email, userRow.Name, "Login Verification", emailContent)
+
+		if err != nil {
+			h.Logger.ErrorContext(ctx, "An error occured while sending verification mail",
+				"Error Details", map[string]any{
+					"Handler": "Login",
+					"Error":   err,
+					"Email":   userRow.Email,
+				},
+			)
+			return utils.ErrorResponse(c, http.StatusInternalServerError, "An internal Server Error occued...Please try again", "Internal Server Error")
+		}
+
+		cache.StringCache.Set(utils.LoginVerificationKey(*param.Email), token, 5*time.Minute)
+		h.Logger.InfoContext(ctx, "Operation Successful", "Details", map[string]any{
+			"Handler": "Login",
+			"Message": "User credentials were valid for login",
+			"Email":   userRow.Email,
+			"Token":   token,
+		})
+
+		err = h.DB.UpdateLastLoginDevice(ctx, database.UpdateLastLoginDeviceParams{
+			Email:           strings.ToLower(userRow.Email),
+			LastLoginDevice: strings.ToLower(*param.LoginDevice),
+		})
+		if err != nil {
+			h.Logger.ErrorContext(ctx, "An error occured while updating last login device",
+				"Error Details", map[string]any{
+					"Handler": "Login",
+					"Error":   err,
+					"Email":   userRow.Email,
+				},
+			)
+			return utils.ErrorResponse(c, http.StatusInternalServerError, "An internal Server Error occued...Please try again", "Internal Server Error")
+		}
+		return utils.SuccessResponse(c, 200, "Operation Successful", nil, nil)
+	} else {
+		err = h.DB.UpdateLastLoginDevice(ctx, database.UpdateLastLoginDeviceParams{
+			Email:           strings.ToLower(userRow.Email),
+			LastLoginDevice: strings.ToLower(*param.LoginDevice),
+		})
+		if err != nil {
+			h.Logger.ErrorContext(ctx, "An error occured while updating last login device",
+				"Error Details", map[string]any{
+					"Handler": "Login",
+					"Error":   err,
+					"Email":   userRow.Email,
+				},
+			)
+			return utils.ErrorResponse(c, http.StatusInternalServerError, "An internal Server Error occued...Please try again", "Internal Server Error")
+		}
+		claims := models.UserClaims{
+			UserID:      userRow.ID.String(),
+			Email:       userRow.Email,
+			Role:        utils.Tenary(userRow.IsAdmin, "Admin", "User"),
+			Verified:    userRow.Verified,
+			Blacklisted: userRow.Blacklisted,
+		}
+
+		token, err := auth.GenerateJwtToken(claims)
+		refreshToken, err := auth.GenerateRefreshToken(claims)
+		if err != nil {
+			h.Logger.ErrorContext(ctx, "[ERROR] An error occured while generating jwt token",
+				"Error Details", map[string]any{
+					"Handler":   "VerifyUser",
+					"Error":     err,
+					"context":   ctx,
+					"UserEmail": userRow.Email,
+				})
+			return utils.ErrorResponse(c, http.StatusInternalServerError, "An internal Server Error occued...Please try again", "Internal Server Error")
+		}
+
+		cache.StringCache.Set(utils.RefreshTokenKey(claims.UserID), refreshToken, 7*24*time.Hour)
+
+		h.Logger.InfoContext(ctx, "Login Successful", "claims:", claims)
+		return utils.SuccessResponse(c, 200, "Login Successful", userRow, map[string]any{
+			"access_token":  token,
+			"refresh_token": refreshToken,
+		})
 	}
-
-	emailContent := mailer.LoginMail(userRow.Name, token)
-	err = h.Mailer.SendMailWithBrevo(ctx, userRow.Email, userRow.Name, "Login Verification", emailContent)
-
-	if err != nil {
-		h.Logger.ErrorContext(ctx, "An error occured while sending verification mail",
-			"Error Details", map[string]any{
-				"Handler": "Login",
-				"Error":   err,
-				"Email":   userRow.Email,
-			},
-		)
-		return utils.ErrorResponse(c, http.StatusInternalServerError, "An internal Server Error occued...Please try again", "Internal Server Error")
-	}
-
-	cache.StringCache.Set(utils.LoginVerificationKey(*param.Email), token, 5*time.Minute)
-	h.Logger.InfoContext(ctx, "Operation Successful", "Details", map[string]any{
-		"Handler": "Login",
-		"Message": "User credentials were valid for login",
-		"Email":   userRow.Email,
-		"Token":   token,
-	})
-
-	return utils.SuccessResponse(c, 200, "Operation Successful", nil, nil)
 }
 
 func (h *Handler) Logout(c echo.Context) error {

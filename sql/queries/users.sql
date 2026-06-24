@@ -28,8 +28,14 @@ SELECT id, email, phone_number, business_name, is_admin, premium, allow_delete_i
 FROM users WHERE email = $1;
 
 -- name: GetUserLoginDetails :one
-SELECT id, email, name, password 
+SELECT id, email, name, password, last_login_device, is_admin, verified, blacklisted
 FROM users WHERE email = $1;
+
+-- name: UpdateLastLoginDevice :exec
+UPDATE users
+SET last_login_device = $2,
+    last_login_at = NOW()
+WHERE email = $1;
 
 -- name: UpdateUserPremiumStatus :exec
 UPDATE users

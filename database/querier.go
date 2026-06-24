@@ -28,15 +28,15 @@ type Querier interface {
 	DeleteOldInvoicesBG(ctx context.Context) error
 	DeleteOldReceipts(ctx context.Context) error
 	DeletePolicy(ctx context.Context, id uuid.UUID) (Policy, error)
-	DeleteReceipt(ctx context.Context, arg DeleteReceiptParams) error
-	GetArchivedReceipts(ctx context.Context, arg GetArchivedReceiptsParams) ([]Receipt, error)
+	DeleteReceipt(ctx context.Context, arg DeleteReceiptParams) (uuid.UUID, error)
+	GetArchivedReceipts(ctx context.Context, arg GetArchivedReceiptsParams) ([]ReceiptWithItem, error)
 	GetArchivedUserInvoices(ctx context.Context, arg GetArchivedUserInvoicesParams) ([]ArchivedInvoiceWithItem, error)
 	GetInvoiceById(ctx context.Context, invoiceID uuid.UUID) (InvoiceWithItem, error)
 	GetPolicies(ctx context.Context) ([]Policy, error)
 	GetPoliciesByCategory(ctx context.Context, category string) ([]Policy, error)
 	GetPolicyByID(ctx context.Context, id uuid.UUID) (Policy, error)
-	GetReceiptByID(ctx context.Context, arg GetReceiptByIDParams) (GetReceiptByIDRow, error)
-	GetReceipts(ctx context.Context, arg GetReceiptsParams) ([]Receipt, error)
+	GetReceiptByID(ctx context.Context, arg GetReceiptByIDParams) (ReceiptWithItem, error)
+	GetReceipts(ctx context.Context, arg GetReceiptsParams) ([]ReceiptWithItem, error)
 	GetUserDetails(ctx context.Context, id uuid.UUID) (GetUserDetailsRow, error)
 	GetUserDetailsViaEmail(ctx context.Context, email string) (GetUserDetailsViaEmailRow, error)
 	GetUserInvoices(ctx context.Context, arg GetUserInvoicesParams) ([]InvoiceWithItem, error)
@@ -51,6 +51,7 @@ type Querier interface {
 	UpdateInvoiceReceiptGenerationStatusFalse(ctx context.Context, arg UpdateInvoiceReceiptGenerationStatusFalseParams) error
 	UpdateInvoiceReceiptGenerationStatusTrue(ctx context.Context, arg UpdateInvoiceReceiptGenerationStatusTrueParams) error
 	UpdateInvoiceStatus(ctx context.Context, arg UpdateInvoiceStatusParams) error
+	UpdateLastLoginDevice(ctx context.Context, arg UpdateLastLoginDeviceParams) error
 	UpdatePolicy(ctx context.Context, arg UpdatePolicyParams) error
 	UpdateReceipt(ctx context.Context, arg UpdateReceiptParams) error
 	UpdateUserPremiumStatus(ctx context.Context, arg UpdateUserPremiumStatusParams) error

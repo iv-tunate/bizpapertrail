@@ -175,15 +175,19 @@ func (q *Queries) GetUserDetailsViaEmail(ctx context.Context, email string) (Get
 }
 
 const getUserLoginDetails = `-- name: GetUserLoginDetails :one
-SELECT id, email, name, password 
+SELECT id, email, name, password, last_login_device, is_admin, verified, blacklisted
 FROM users WHERE email = $1
 `
 
 type GetUserLoginDetailsRow struct {
-	ID       uuid.UUID `json:"id"`
-	Email    string    `json:"email"`
-	Name     string    `json:"name"`
-	Password string    `json:"password"`
+	ID              uuid.UUID `json:"id"`
+	Email           string    `json:"email"`
+	Name            string    `json:"name"`
+	Password        string    `json:"password"`
+	LastLoginDevice string    `json:"last_login_device"`
+	IsAdmin         bool      `json:"is_admin"`
+	Verified        bool      `json:"verified"`
+	Blacklisted     bool      `json:"blacklisted"`
 }
 
 func (q *Queries) GetUserLoginDetails(ctx context.Context, email string) (GetUserLoginDetailsRow, error) {
@@ -194,6 +198,10 @@ func (q *Queries) GetUserLoginDetails(ctx context.Context, email string) (GetUse
 		&i.Email,
 		&i.Name,
 		&i.Password,
+		&i.LastLoginDevice,
+		&i.IsAdmin,
+		&i.Verified,
+		&i.Blacklisted,
 	)
 	return i, err
 }
@@ -210,6 +218,23 @@ type UpdateAllowDeleteStatusParams struct {
 
 func (q *Queries) UpdateAllowDeleteStatus(ctx context.Context, arg UpdateAllowDeleteStatusParams) error {
 	_, err := q.db.Exec(ctx, updateAllowDeleteStatus, arg.ID, arg.AllowDeleteInvoiceReceipt)
+	return err
+}
+
+const updateLastLoginDevice = `-- name: UpdateLastLoginDevice :exec
+UPDATE users
+SET last_login_device = $2,
+    last_login_at = NOW()
+WHERE email = $1
+`
+
+type UpdateLastLoginDeviceParams struct {
+	Email           string `json:"email"`
+	LastLoginDevice string `json:"last_login_device"`
+}
+
+func (q *Queries) UpdateLastLoginDevice(ctx context.Context, arg UpdateLastLoginDeviceParams) error {
+	_, err := q.db.Exec(ctx, updateLastLoginDevice, arg.Email, arg.LastLoginDevice)
 	return err
 }
 
