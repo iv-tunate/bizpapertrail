@@ -70,6 +70,7 @@ func registerRoutes(e *echo.Echo, h *handlers.Handler) {
 	admin.GET("/users", h.GetAllUsers)
 	admin.PUT("/users/:id/blacklist", h.BlacklistUser)
 	admin.PUT("/users/:id/unblacklist", h.UnblacklistUser)
+	admin.PUT("/users/:id/remove-admin", h.RemoveAdmin)
 	admin.POST("/policies", h.AddPolicies)
 	admin.DELETE("/policy/:id", h.DeletePolicy)
 	admin.PUT("/policy/:id", h.UpdatePolicy)

@@ -302,6 +302,53 @@ func (q *Queries) GetUserLoginDetails(ctx context.Context, email string) (GetUse
 	return i, err
 }
 
+const setAdminStatus = `-- name: SetAdminStatus :one
+UPDATE users
+SET is_admin = $2, updated_at = NOW()
+WHERE id = $1
+RETURNING id, email, name, phone_number, business_name, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted
+`
+
+type SetAdminStatusParams struct {
+	ID      uuid.UUID `json:"id"`
+	IsAdmin bool      `json:"is_admin"`
+}
+
+type SetAdminStatusRow struct {
+	ID                        uuid.UUID          `json:"id"`
+	Email                     string             `json:"email"`
+	Name                      string             `json:"name"`
+	PhoneNumber               string             `json:"phone_number"`
+	BusinessName              string             `json:"business_name"`
+	IsAdmin                   bool               `json:"is_admin"`
+	Premium                   bool               `json:"premium"`
+	AllowDeleteInvoiceReceipt bool               `json:"allow_delete_invoice_receipt"`
+	CreatedAt                 pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt                 pgtype.Timestamptz `json:"updated_at"`
+	Verified                  bool               `json:"verified"`
+	Blacklisted               bool               `json:"blacklisted"`
+}
+
+func (q *Queries) SetAdminStatus(ctx context.Context, arg SetAdminStatusParams) (SetAdminStatusRow, error) {
+	row := q.db.QueryRow(ctx, setAdminStatus, arg.ID, arg.IsAdmin)
+	var i SetAdminStatusRow
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.Name,
+		&i.PhoneNumber,
+		&i.BusinessName,
+		&i.IsAdmin,
+		&i.Premium,
+		&i.AllowDeleteInvoiceReceipt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Verified,
+		&i.Blacklisted,
+	)
+	return i, err
+}
+
 const unblacklistUser = `-- name: UnblacklistUser :one
 UPDATE users
 SET blacklisted = FALSE, updated_at = NOW()

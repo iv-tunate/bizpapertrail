@@ -61,3 +61,9 @@ UPDATE users
 SET blacklisted = FALSE, updated_at = NOW()
 WHERE id = $1
 RETURNING id, email, name, phone_number, business_name, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted;
+
+-- name: SetAdminStatus :one
+UPDATE users
+SET is_admin = $2, updated_at = NOW()
+WHERE id = $1
+RETURNING id, email, name, phone_number, business_name, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted;

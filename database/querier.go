@@ -46,6 +46,7 @@ type Querier interface {
 	GetUserPolicies(ctx context.Context, userID uuid.UUID) ([]Policy, error)
 	GetUserPolicyIDs(ctx context.Context, userID uuid.UUID) ([]uuid.UUID, error)
 	RemoveUserPolicy(ctx context.Context, arg RemoveUserPolicyParams) error
+	SetAdminStatus(ctx context.Context, arg SetAdminStatusParams) (SetAdminStatusRow, error)
 	UnarchiveInvoice(ctx context.Context, arg UnarchiveInvoiceParams) error
 	UnarchiveReceipt(ctx context.Context, arg UnarchiveReceiptParams) error
 	UnblacklistUser(ctx context.Context, id uuid.UUID) (UnblacklistUserRow, error)

@@ -451,14 +451,14 @@ func (h *Handler) GetUserDetails(c echo.Context) error {
 
 func (h *Handler) GetAllUsers(c echo.Context) error {
 	ctx := c.Request().Context()
-	
+
 	users, err := h.DB.GetAllUsers(ctx)
 	if err != nil {
 		statusCode, msg := utils.ParseDbError(err)
 		h.Logger.ErrorContext(ctx, "[ERROR]: Failed to get all users", "db_error", msg)
 		return utils.ErrorResponse(c, statusCode, msg, http.StatusText(statusCode))
 	}
-	
+
 	return utils.SuccessResponse(c, 200, "Users successfully retrieved", users, nil)
 }
 
@@ -514,4 +514,38 @@ func (h *Handler) UnblacklistUser(c echo.Context) error {
 
 	h.Logger.InfoContext(ctx, "User successfully unblacklisted", "user_id", id)
 	return utils.SuccessResponse(c, 200, "User successfully unblacklisted", user, nil)
+}
+
+func (h *Handler) RemoveAdmin(c echo.Context) error {
+	ctx := c.Request().Context()
+	userId := c.Param("id")
+	if userId == "" {
+		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid user ID", nil)
+	}
+
+	id, err := uuid.Parse(userId)
+	if err != nil {
+		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid user ID format", nil)
+	}
+
+	adminClaims, ok := c.Get("user").(*auth.Claims)
+	if !ok || (adminClaims.Email != "bizpapertrail@gmail.com" && adminClaims.Email != "fortunateomonuwa@outlook.com") {
+		return utils.ErrorResponse(c, http.StatusForbidden, "Only super admins can remove admin privileges", nil)
+	}
+
+	user, err := h.DB.SetAdminStatus(ctx, database.SetAdminStatusParams{
+		ID:      id,
+		IsAdmin: false,
+	})
+	if err != nil {
+		statusCode, msg := utils.ParseDbError(err)
+		h.Logger.ErrorContext(ctx, "[ERROR]: Failed to remove admin status", "db_error", msg, "user_id", id)
+		return utils.ErrorResponse(c, statusCode, msg, http.StatusText(statusCode))
+	}
+
+	cacheKey := utils.UserDetailkey(userId)
+	cache.UserDetailsCache.Delete(cacheKey)
+
+	h.Logger.InfoContext(ctx, "Admin status successfully removed", "user_id", id)
+	return utils.SuccessResponse(c, 200, "Admin status successfully removed", user, nil)
 }
