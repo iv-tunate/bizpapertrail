@@ -194,6 +194,17 @@ func (q *Queries) GetAllUsers(ctx context.Context) ([]GetAllUsersRow, error) {
 	return items, nil
 }
 
+const getBusinessName = `-- name: GetBusinessName :one
+SELECT business_name FROM users WHERE id = $1
+`
+
+func (q *Queries) GetBusinessName(ctx context.Context, id uuid.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, getBusinessName, id)
+	var business_name string
+	err := row.Scan(&business_name)
+	return business_name, err
+}
+
 const getUserDetails = `-- name: GetUserDetails :one
 SELECT id, email, phone_number, business_name, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted
 FROM users WHERE id = $1

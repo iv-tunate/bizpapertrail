@@ -23,6 +23,9 @@ WHERE email = $2;
 SELECT id, email, phone_number, business_name, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted
 FROM users WHERE id = $1;
 
+-- name: GetBusinessName :one
+SELECT business_name FROM users WHERE id = $1;
+
 -- name: GetUserDetailsViaEmail :one
 SELECT id, email, phone_number, business_name, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted
 FROM users WHERE email = $1;

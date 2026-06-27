@@ -12,7 +12,6 @@ type InvoiceItemInput struct {
 }
 
 type CreateInvoiceRequest struct {
-	BusinessName    string             `json:"business_name" validate:"required"`
 	CustomerName    string             `json:"customer_name" validate:"required"`
 	CustomerPhone   string             `json:"customer_phone" validate:"required"`
 	CustomerEmail   *string            `json:"customer_email,omitempty" validate:"omitempty,email"`

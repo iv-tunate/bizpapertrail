@@ -481,7 +481,6 @@ func (h *Handler) BlacklistUser(c echo.Context) error {
 		return utils.ErrorResponse(c, statusCode, msg, http.StatusText(statusCode))
 	}
 
-	// Update cache
 	cacheKey := utils.UserDetailkey(userId)
 	cache.UserDetailsCache.Delete(cacheKey)
 
@@ -508,7 +507,6 @@ func (h *Handler) UnblacklistUser(c echo.Context) error {
 		return utils.ErrorResponse(c, statusCode, msg, http.StatusText(statusCode))
 	}
 
-	// Update cache
 	cacheKey := utils.UserDetailkey(userId)
 	cache.UserDetailsCache.Delete(cacheKey)
 

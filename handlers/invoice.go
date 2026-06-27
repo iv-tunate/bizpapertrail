@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/iv-tunate/bizpapertrail/database"
+	"github.com/iv-tunate/bizpapertrail/internal/cache"
 	"github.com/iv-tunate/bizpapertrail/internal/models"
 	"github.com/iv-tunate/bizpapertrail/internal/utils"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -52,8 +53,25 @@ func (h *Handler) CreateInvoice(c echo.Context) error {
 	}
 
 	qtx := h.DB.WithTx(tx)
+	business_cachekey := fmt.Sprintf("User::%v::business_name", user_id)
 
-	invoice_num, err := utils.GenerateInvoiceToken(params.BusinessName)
+	var business string
+	businessName := cache.StringCache.Get(business_cachekey)
+	if businessName.Value() == "" {
+
+		businessName, err := qtx.GetBusinessName(ctx, user_id)
+		if err != nil {
+			h.Logger.ErrorContext(ctx, "[ERROR] Failed to get business name", "Error", err, "Handler:", handler)
+			return utils.ErrorResponse(c, http.StatusInternalServerError, "Failed to get business name", "Internal Server Error")
+		}
+		business = businessName
+	} else {
+		business = businessName.Value()
+	}
+
+	cache.StringCache.Set(business_cachekey, business, 1*time.Hour)
+
+	invoice_num, err := utils.GenerateInvoiceToken(business)
 	if err != nil {
 		h.Logger.ErrorContext(ctx, "[ERROR] Failed to generate secure invoice number", "Error", err, "Handler:", handler)
 		return utils.ErrorResponse(c, http.StatusInternalServerError, "Failed to initialize processing tracking ID", "Internal Server Error")
@@ -75,7 +93,7 @@ func (h *Handler) CreateInvoice(c echo.Context) error {
 	invoice_id, err := qtx.CreateInvoice(ctx, database.CreateInvoiceParams{
 		UserID:          user_id,
 		InvoiceNumber:   invoice_num,
-		BusinessName:    params.BusinessName,
+		BusinessName:    business,
 		CustomerName:    params.CustomerName,
 		CustomerEmail:   utils.SafeString(params.CustomerEmail),
 		CustomerPhone:   params.CustomerPhone,
@@ -93,7 +111,7 @@ func (h *Handler) CreateInvoice(c echo.Context) error {
 		h.Logger.ErrorContext(ctx, "[ERROR]: An error occurred while saving invoice details", "Details:", map[string]any{
 			"Error":    msg,
 			"Location": handler,
-			"Business": params.BusinessName,
+			"Business": business,
 			"user_id":  user_id,
 		})
 		return utils.ErrorResponse(c, statusCode, msg, http.StatusText(statusCode))
@@ -129,7 +147,7 @@ func (h *Handler) CreateInvoice(c echo.Context) error {
 		h.Logger.ErrorContext(ctx, "[ERROR]: An error occurred while saving invoice item", "Details:", map[string]any{
 			"Error":    msg,
 			"Location": handler,
-			"Business": params.BusinessName,
+			"Business": business,
 			"user_id":  user_id,
 		})
 		return utils.ErrorResponse(c, statusCode, msg, http.StatusText(statusCode))
@@ -140,7 +158,7 @@ func (h *Handler) CreateInvoice(c echo.Context) error {
 			"Error Details", map[string]any{
 				"Handler":  handler,
 				"Error":    err,
-				"Business": params.BusinessName,
+				"Business": business,
 				"user_id":  user_id,
 			})
 		return utils.ErrorResponse(c, http.StatusInternalServerError, "An internal Server Error occued...Please try again", "Internal Server Error")
@@ -149,7 +167,7 @@ func (h *Handler) CreateInvoice(c echo.Context) error {
 	h.Logger.InfoContext(ctx, "Invoice creation successfully",
 		"Details", map[string]any{
 			"Handler":  handler,
-			"Business": params.BusinessName,
+			"Business": business,
 			"user_id":  user_id,
 		})
 	return utils.SuccessResponse(c, http.StatusCreated, "Operation Successful", nil, nil)
