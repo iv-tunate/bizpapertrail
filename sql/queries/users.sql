@@ -20,14 +20,14 @@ SET password = $1
 WHERE email = $2;
 
 -- name: GetUserDetails :one
-SELECT id, email, phone_number, business_name, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted
+SELECT id, email, name, phone_number, business_name, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted
 FROM users WHERE id = $1;
 
 -- name: GetBusinessName :one
 SELECT business_name FROM users WHERE id = $1;
 
 -- name: GetUserDetailsViaEmail :one
-SELECT id, email, phone_number, business_name, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted
+SELECT id, email, name, phone_number, business_name, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted
 FROM users WHERE email = $1;
 
 -- name: GetUserLoginDetails :one
@@ -70,3 +70,17 @@ UPDATE users
 SET is_admin = $2, updated_at = NOW()
 WHERE id = $1
 RETURNING id, email, name, phone_number, business_name, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted;
+
+-- name: UpdateUser :one
+UPDATE users
+SET 
+  name = COALESCE(NULLIF(sqlc.narg('name')::text, ''), name),
+  business_name = COALESCE(NULLIF(sqlc.narg('business_name')::text, ''), business_name),
+  phone_number = COALESCE(NULLIF(sqlc.narg('phone_number')::text, ''), phone_number),
+  allow_delete_invoice_receipt = COALESCE(sqlc.narg('allow_delete_invoice_receipt')::boolean, allow_delete_invoice_receipt),
+  updated_at = NOW()
+WHERE id = $1
+RETURNING id, email, name, phone_number, business_name, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted;
+
+-- name: DeleteUser :exec
+DELETE FROM users WHERE id = $1;

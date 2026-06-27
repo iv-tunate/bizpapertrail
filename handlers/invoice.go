@@ -57,7 +57,7 @@ func (h *Handler) CreateInvoice(c echo.Context) error {
 
 	var business string
 	businessName := cache.StringCache.Get(business_cachekey)
-	if businessName.Value() == "" {
+	if businessName == nil || businessName.Value() == "" {
 
 		businessName, err := qtx.GetBusinessName(ctx, user_id)
 		if err != nil {

@@ -15,6 +15,7 @@ import (
 	"github.com/iv-tunate/bizpapertrail/internal/utils/mailer"
 	"github.com/jellydator/ttlcache/v3"
 	"github.com/labstack/echo"
+	"github.com/jackc/pgx/v5/pgtype"
 	"golang.org/x/crypto/bcrypt"
 	"golang.org/x/text/cases"
 	"golang.org/x/text/language"
@@ -546,4 +547,85 @@ func (h *Handler) RemoveAdmin(c echo.Context) error {
 
 	h.Logger.InfoContext(ctx, "Admin status successfully removed", "user_id", id)
 	return utils.SuccessResponse(c, 200, "Admin status successfully removed", user, nil)
+}
+
+type UpdateProfileParam struct {
+	Name                      *string `json:"name"`
+	BusinessName              *string `json:"business_name"`
+	PhoneNumber               *string `json:"phone_number"`
+	AllowDeleteInvoiceReceipt *bool   `json:"allow_delete_invoice_receipt"`
+}
+
+func (h *Handler) UpdateProfile(c echo.Context) error {
+	ctx := c.Request().Context()
+	userIdStr, ok := c.Get(utils.UserIdKey).(string)
+	if !ok || userIdStr == "" {
+		return utils.ErrorResponse(c, http.StatusUnauthorized, "Unauthorized", nil)
+	}
+
+	userId, err := uuid.Parse(userIdStr)
+	if err != nil {
+		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid user ID format", nil)
+	}
+
+	var params UpdateProfileParam
+	if err := c.Bind(&params); err != nil {
+		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid json body param", nil)
+	}
+
+	arg := database.UpdateUserParams{
+		ID: userId,
+	}
+	if params.Name != nil {
+		arg.Name = *params.Name
+	}
+	if params.BusinessName != nil {
+		arg.BusinessName = *params.BusinessName
+	}
+	if params.PhoneNumber != nil {
+		arg.PhoneNumber = *params.PhoneNumber
+	}
+	if params.AllowDeleteInvoiceReceipt != nil {
+		arg.AllowDeleteInvoiceReceipt = pgtype.Bool{Bool: *params.AllowDeleteInvoiceReceipt, Valid: true}
+	}
+
+	user, err := h.DB.UpdateUser(ctx, arg)
+	if err != nil {
+		statusCode, msg := utils.ParseDbError(err)
+		h.Logger.ErrorContext(ctx, "[ERROR]: Failed to update user profile", "db_error", msg, "user_id", userId)
+		return utils.ErrorResponse(c, statusCode, msg, http.StatusText(statusCode))
+	}
+
+	cacheKey := utils.UserDetailkey(userId.String())
+	cache.UserDetailsCache.Delete(cacheKey)
+
+	businessCacheKey := fmt.Sprintf("User::%v::business_name", userId.String())
+	cache.StringCache.Delete(businessCacheKey)
+
+	return utils.SuccessResponse(c, 200, "Profile updated successfully", user, nil)
+}
+
+func (h *Handler) DeleteAccount(c echo.Context) error {
+	ctx := c.Request().Context()
+	userIdStr, ok := c.Get(utils.UserIdKey).(string)
+	if !ok || userIdStr == "" {
+		return utils.ErrorResponse(c, http.StatusUnauthorized, "Unauthorized", nil)
+	}
+
+	userId, err := uuid.Parse(userIdStr)
+	if err != nil {
+		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid user ID format", nil)
+	}
+
+	err = h.DB.DeleteUser(ctx, userId)
+	if err != nil {
+		statusCode, msg := utils.ParseDbError(err)
+		h.Logger.ErrorContext(ctx, "[ERROR]: Failed to delete user account", "db_error", msg, "user_id", userId)
+		return utils.ErrorResponse(c, statusCode, msg, http.StatusText(statusCode))
+	}
+
+	cacheKey := utils.UserDetailkey(userId.String())
+	cache.UserDetailsCache.Delete(cacheKey)
+
+	return utils.SuccessResponse(c, 200, "Account deleted successfully", nil, nil)
 }

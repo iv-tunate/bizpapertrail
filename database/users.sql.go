@@ -140,6 +140,15 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (CreateU
 	return i, err
 }
 
+const deleteUser = `-- name: DeleteUser :exec
+DELETE FROM users WHERE id = $1
+`
+
+func (q *Queries) DeleteUser(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteUser, id)
+	return err
+}
+
 const getAllUsers = `-- name: GetAllUsers :many
 SELECT id, email, name, phone_number, business_name, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted
 FROM users
@@ -206,13 +215,14 @@ func (q *Queries) GetBusinessName(ctx context.Context, id uuid.UUID) (string, er
 }
 
 const getUserDetails = `-- name: GetUserDetails :one
-SELECT id, email, phone_number, business_name, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted
+SELECT id, email, name, phone_number, business_name, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted
 FROM users WHERE id = $1
 `
 
 type GetUserDetailsRow struct {
 	ID                        uuid.UUID          `json:"id"`
 	Email                     string             `json:"email"`
+	Name                      string             `json:"name"`
 	PhoneNumber               string             `json:"phone_number"`
 	BusinessName              string             `json:"business_name"`
 	IsAdmin                   bool               `json:"is_admin"`
@@ -230,6 +240,7 @@ func (q *Queries) GetUserDetails(ctx context.Context, id uuid.UUID) (GetUserDeta
 	err := row.Scan(
 		&i.ID,
 		&i.Email,
+		&i.Name,
 		&i.PhoneNumber,
 		&i.BusinessName,
 		&i.IsAdmin,
@@ -244,13 +255,14 @@ func (q *Queries) GetUserDetails(ctx context.Context, id uuid.UUID) (GetUserDeta
 }
 
 const getUserDetailsViaEmail = `-- name: GetUserDetailsViaEmail :one
-SELECT id, email, phone_number, business_name, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted
+SELECT id, email, name, phone_number, business_name, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted
 FROM users WHERE email = $1
 `
 
 type GetUserDetailsViaEmailRow struct {
 	ID                        uuid.UUID          `json:"id"`
 	Email                     string             `json:"email"`
+	Name                      string             `json:"name"`
 	PhoneNumber               string             `json:"phone_number"`
 	BusinessName              string             `json:"business_name"`
 	IsAdmin                   bool               `json:"is_admin"`
@@ -268,6 +280,7 @@ func (q *Queries) GetUserDetailsViaEmail(ctx context.Context, email string) (Get
 	err := row.Scan(
 		&i.ID,
 		&i.Email,
+		&i.Name,
 		&i.PhoneNumber,
 		&i.BusinessName,
 		&i.IsAdmin,
@@ -432,6 +445,67 @@ type UpdateLastLoginDeviceParams struct {
 func (q *Queries) UpdateLastLoginDevice(ctx context.Context, arg UpdateLastLoginDeviceParams) error {
 	_, err := q.db.Exec(ctx, updateLastLoginDevice, arg.Email, arg.LastLoginDevice)
 	return err
+}
+
+const updateUser = `-- name: UpdateUser :one
+UPDATE users
+SET 
+  name = COALESCE(NULLIF($2::text, ''), name),
+  business_name = COALESCE(NULLIF($3::text, ''), business_name),
+  phone_number = COALESCE(NULLIF($4::text, ''), phone_number),
+  allow_delete_invoice_receipt = COALESCE($5::boolean, allow_delete_invoice_receipt),
+  updated_at = NOW()
+WHERE id = $1
+RETURNING id, email, name, phone_number, business_name, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted
+`
+
+type UpdateUserParams struct {
+	ID                        uuid.UUID   `json:"id"`
+	Name                      string      `json:"name"`
+	BusinessName              string      `json:"business_name"`
+	PhoneNumber               string      `json:"phone_number"`
+	AllowDeleteInvoiceReceipt pgtype.Bool `json:"allow_delete_invoice_receipt"`
+}
+
+type UpdateUserRow struct {
+	ID                        uuid.UUID          `json:"id"`
+	Email                     string             `json:"email"`
+	Name                      string             `json:"name"`
+	PhoneNumber               string             `json:"phone_number"`
+	BusinessName              string             `json:"business_name"`
+	IsAdmin                   bool               `json:"is_admin"`
+	Premium                   bool               `json:"premium"`
+	AllowDeleteInvoiceReceipt bool               `json:"allow_delete_invoice_receipt"`
+	CreatedAt                 pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt                 pgtype.Timestamptz `json:"updated_at"`
+	Verified                  bool               `json:"verified"`
+	Blacklisted               bool               `json:"blacklisted"`
+}
+
+func (q *Queries) UpdateUser(ctx context.Context, arg UpdateUserParams) (UpdateUserRow, error) {
+	row := q.db.QueryRow(ctx, updateUser,
+		arg.ID,
+		arg.Name,
+		arg.BusinessName,
+		arg.PhoneNumber,
+		arg.AllowDeleteInvoiceReceipt,
+	)
+	var i UpdateUserRow
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.Name,
+		&i.PhoneNumber,
+		&i.BusinessName,
+		&i.IsAdmin,
+		&i.Premium,
+		&i.AllowDeleteInvoiceReceipt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Verified,
+		&i.Blacklisted,
+	)
+	return i, err
 }
 
 const updateUserPremiumStatus = `-- name: UpdateUserPremiumStatus :exec

@@ -30,6 +30,7 @@ type Querier interface {
 	DeleteOldReceipts(ctx context.Context) error
 	DeletePolicy(ctx context.Context, id uuid.UUID) (Policy, error)
 	DeleteReceipt(ctx context.Context, arg DeleteReceiptParams) (uuid.UUID, error)
+	DeleteUser(ctx context.Context, id uuid.UUID) error
 	GetAllUsers(ctx context.Context) ([]GetAllUsersRow, error)
 	GetArchivedReceipts(ctx context.Context, arg GetArchivedReceiptsParams) ([]ReceiptWithItem, error)
 	GetArchivedUserInvoices(ctx context.Context, arg GetArchivedUserInvoicesParams) ([]ArchivedInvoiceWithItem, error)
@@ -59,6 +60,7 @@ type Querier interface {
 	UpdateLastLoginDevice(ctx context.Context, arg UpdateLastLoginDeviceParams) error
 	UpdatePolicy(ctx context.Context, arg UpdatePolicyParams) error
 	UpdateReceipt(ctx context.Context, arg UpdateReceiptParams) error
+	UpdateUser(ctx context.Context, arg UpdateUserParams) (UpdateUserRow, error)
 	UpdateUserPremiumStatus(ctx context.Context, arg UpdateUserPremiumStatusParams) error
 	VerifyUserEmail(ctx context.Context, email string) (VerifyUserEmailRow, error)
 }
