@@ -18,7 +18,7 @@ func registerRoutes(e *echo.Echo, h *handlers.Handler) {
 	}))
 
 	e.Use(middlewares.RecoverMiddleware)
-	e.GET("/health", checkserverstatus)
+	e.GET("/health", checkServerStatus)
 	api := e.Group("/api")
 
 	public := api.Group("/account")

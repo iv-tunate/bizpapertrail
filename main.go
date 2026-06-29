@@ -64,7 +64,6 @@ func main() {
 		WriteTimeout: 10 * time.Second,
 	}
 
-	e.GET("/healthz", checkserverstatus)
 	cache.InitializeCache()
 	defer cache.StopCache()
 	registerRoutes(e, h)
