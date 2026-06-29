@@ -44,7 +44,7 @@ func (h *Handler) GenerateReceipt(c echo.Context) error {
 
 	var amount pgtype.Numeric
 	if params.AmountPaid != nil {
-		_ = amount.Scan(fmt.Sprintf("%v", *params.AmountPaid))
+		_ = amount.Scan(fmt.Sprintf("%.2f", *params.AmountPaid))
 	}
 
 	receipt_id, err := qtx.CreateReceipt(ctx, database.CreateReceiptParams{
@@ -142,7 +142,7 @@ func (h *Handler) UpdateReceipt(c echo.Context) error {
 
 	var amount pgtype.Numeric
 	if params.AmountPaid != nil {
-		_ = amount.Scan(fmt.Sprintf("%v", *params.AmountPaid))
+		_ = amount.Scan(fmt.Sprintf("%.2f", *params.AmountPaid))
 	}
 
 	err = h.DB.UpdateReceipt(ctx, database.UpdateReceiptParams{

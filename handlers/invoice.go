@@ -80,11 +80,11 @@ func (h *Handler) CreateInvoice(c echo.Context) error {
 	var discountNumeric pgtype.Numeric
 	var taxNumeric pgtype.Numeric
 	if params.Discount != nil {
-		_ = discountNumeric.Scan(fmt.Sprintf("%f", *params.Discount))
+		_ = discountNumeric.Scan(fmt.Sprintf("%.2f", *params.Discount))
 	}
 
 	if params.Tax != nil {
-		_ = taxNumeric.Scan(fmt.Sprintf("%f", *params.Tax))
+		_ = taxNumeric.Scan(fmt.Sprintf("%.2f", *params.Tax))
 	}
 	var dueDate pgtype.Date
 	if params.DueDate != nil {
@@ -122,13 +122,13 @@ func (h *Handler) CreateInvoice(c echo.Context) error {
 		var quantity, unit_price, total_price pgtype.Numeric
 
 		if item.Quantity != nil {
-			_ = quantity.Scan(fmt.Sprintf("%f", *item.Quantity))
+			_ = quantity.Scan(fmt.Sprintf("%.2f", *item.Quantity))
 		}
 		if item.UnitPrice != nil {
-			_ = unit_price.Scan(fmt.Sprintf("%f", *item.UnitPrice))
+			_ = unit_price.Scan(fmt.Sprintf("%.2f", *item.UnitPrice))
 		}
 		if item.Total != nil {
-			_ = total_price.Scan(fmt.Sprintf("%f", *item.Total))
+			_ = total_price.Scan(fmt.Sprintf("%.2f", *item.Total))
 		}
 
 		batchItems[i] = database.AddInvoiceItemsParams{
@@ -226,11 +226,11 @@ func (h *Handler) UpdateInvoice(c echo.Context) error {
 	var discountNumeric pgtype.Numeric
 	var taxNumeric pgtype.Numeric
 	if params.Discount != nil {
-		_ = discountNumeric.Scan(fmt.Sprintf("%f", *params.Discount))
+		_ = discountNumeric.Scan(fmt.Sprintf("%.2f", *params.Discount))
 	}
 
 	if params.Tax != nil {
-		_ = taxNumeric.Scan(fmt.Sprintf("%f", *params.Tax))
+		_ = taxNumeric.Scan(fmt.Sprintf("%.2f", *params.Tax))
 	}
 
 	var dueDate pgtype.Date
@@ -282,15 +282,15 @@ func (h *Handler) UpdateInvoice(c echo.Context) error {
 	var quantity, unit_price, total_price pgtype.Numeric
 	for i, item := range params.Items {
 		if item.Quantity != nil {
-			_ = quantity.Scan(fmt.Sprintf("%f", *item.Quantity))
+			_ = quantity.Scan(fmt.Sprintf("%.2f", *item.Quantity))
 		}
 
 		if item.UnitPrice != nil {
-			_ = unit_price.Scan(fmt.Sprintf("%f", *item.UnitPrice))
+			_ = unit_price.Scan(fmt.Sprintf("%.2f", *item.UnitPrice))
 		}
 
 		if item.Total != nil {
-			_ = total_price.Scan(fmt.Sprintf("%f", *item.Total))
+			_ = total_price.Scan(fmt.Sprintf("%.2f", *item.Total))
 		}
 		batchItems[i] = database.AddInvoiceItemsParams{
 			InvoiceID: invoice_id,

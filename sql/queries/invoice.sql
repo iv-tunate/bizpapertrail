@@ -35,6 +35,17 @@ WHERE i.user_id = u.id
   AND i.archived_at < NOW() - INTERVAL '6 months'
   AND u.allow_delete_invoice_receipt = TRUE;
 
+-- name: ArchiveOldInvoicesBG :exec
+UPDATE invoice i
+SET 
+    archived = TRUE, 
+    archived_at = NOW(), 
+    updated_at = NOW()
+FROM "users" u
+WHERE i.user_id = u.id
+  AND i.created_at < NOW() - INTERVAL '6 months'
+  AND u.allow_delete_invoice_receipt = TRUE;
+
 -- name: UpdateInvoice :one
 UPDATE invoice
 SET 

@@ -38,6 +38,23 @@ func (q *Queries) ArchiveInvoice(ctx context.Context, arg ArchiveInvoiceParams) 
 	return err
 }
 
+const archiveOldInvoicesBG = `-- name: ArchiveOldInvoicesBG :exec
+UPDATE invoice i
+SET 
+    archived = TRUE, 
+    archived_at = NOW(), 
+    updated_at = NOW()
+FROM "users" u
+WHERE i.user_id = u.id
+  AND i.created_at < NOW() - INTERVAL '6 months'
+  AND u.allow_delete_invoice_receipt = TRUE
+`
+
+func (q *Queries) ArchiveOldInvoicesBG(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, archiveOldInvoicesBG)
+	return err
+}
+
 const createInvoice = `-- name: CreateInvoice :one
 INSERT INTO invoice(user_id, invoice_number, business_name, customer_name, customer_email, customer_phone, due_date, discount, tax, notes, delivery_address, po_number, status)
 VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)

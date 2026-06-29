@@ -23,6 +23,17 @@ func StartBackgroundJob(h *handlers.Handler) {
 
 			qtx := h.DB.WithTx(tx)
 
+			err = qtx.ArchiveOldInvoicesBG(ctx)
+			if err != nil{
+				statusCode, msg := utils.ParseDbError(err)
+				h.Logger.ErrorContext(ctx, "An error occured:", "Details", map[string]any{
+					"db_error": msg, 
+					"Location": "ArchiveOldInvoices",
+					"Status Code": statusCode,
+				})
+				continue
+			}
+
 			err = qtx.DeleteOldReceipts(ctx)
 			if err != nil{
 				statusCode, msg := utils.ParseDbError(err)
@@ -39,7 +50,7 @@ func StartBackgroundJob(h *handlers.Handler) {
 				statusCode, msg := utils.ParseDbError(err)
 				h.Logger.ErrorContext(ctx, "An error occured:", "Details", map[string]any{
 					"Error": msg, 
-					"Location": "DeleteOldItems",
+					"Location": "DeleteOldInvoicesBG",
 					"Status Code": statusCode,
 				})
 				continue

@@ -17,6 +17,7 @@ type Querier interface {
 	AddUserPolicies(ctx context.Context, arg []AddUserPoliciesParams) (int64, error)
 	AddUserPolicy(ctx context.Context, arg AddUserPolicyParams) (UserPolicy, error)
 	ArchiveInvoice(ctx context.Context, arg ArchiveInvoiceParams) error
+	ArchiveOldInvoicesBG(ctx context.Context) error
 	ArchiveReceipt(ctx context.Context, arg ArchiveReceiptParams) error
 	BlacklistUser(ctx context.Context, id uuid.UUID) (BlacklistUserRow, error)
 	ChangePassword(ctx context.Context, arg ChangePasswordParams) error
