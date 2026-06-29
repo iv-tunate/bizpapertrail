@@ -17,7 +17,7 @@ func StartBackgroundJob(h *handlers.Handler) {
 			ctx := context.Background()
 			tx, err := h.Pool.Begin(ctx)
 			if err != nil {
-				h.Logger.ErrorContext(ctx, "Background worker: failed to start transaction: %v", err)
+				h.Logger.ErrorContext(ctx, "Background worker: failed to start transaction: %v", "err", err)
 				continue
 			}
 

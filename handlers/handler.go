@@ -1,8 +1,10 @@
 package handlers
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/iv-tunate/bizpapertrail/database"
 	"github.com/iv-tunate/bizpapertrail/internal/utils"
@@ -30,4 +32,26 @@ func BindAndValidate[T any](c echo.Context, target *T) error {
 		return echo.NewHTTPError(http.StatusUnprocessableEntity, errMap)
 	}
 	return nil
+}
+
+func (h *Handler) CheckServerStatus(ctx echo.Context) error {
+    dbCtx, cancel := context.WithTimeout(ctx.Request().Context(), 3*time.Second)
+    defer cancel()
+    err := h.Pool.Ping(dbCtx)
+    
+    if err != nil {
+        slog.Error("Health check failed: Database is unreachable", 
+            "error", err,
+            "ip", ctx.RealIP(),
+        )
+        return utils.ErrorResponse(ctx, http.StatusServiceUnavailable, "Database connection failure", nil)
+    }
+
+    slog.Info("Health check endpoint hit... Database ping successful",
+        "ip", ctx.RealIP(),
+        "user_agent", ctx.Request().UserAgent(),
+        "time", time.Now().Format(time.RFC3339),
+    )
+
+    return utils.SuccessResponse(ctx, http.StatusOK, "Server running smoothly", "ok", nil)
 }
