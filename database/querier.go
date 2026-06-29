@@ -12,6 +12,7 @@ import (
 
 type Querier interface {
 	AddInvoiceItems(ctx context.Context, arg []AddInvoiceItemsParams) (int64, error)
+	AddLogoUrl(ctx context.Context, arg AddLogoUrlParams) (string, error)
 	AddPolicies(ctx context.Context, arg []AddPoliciesParams) (int64, error)
 	AddPolicy(ctx context.Context, arg AddPolicyParams) error
 	AddUserPolicies(ctx context.Context, arg []AddUserPoliciesParams) (int64, error)
@@ -37,6 +38,7 @@ type Querier interface {
 	GetArchivedUserInvoices(ctx context.Context, arg GetArchivedUserInvoicesParams) ([]ArchivedInvoiceWithItem, error)
 	GetBusinessName(ctx context.Context, id uuid.UUID) (string, error)
 	GetInvoiceById(ctx context.Context, invoiceID uuid.UUID) (InvoiceWithItem, error)
+	GetLogoUrl(ctx context.Context, id uuid.UUID) (string, error)
 	GetPolicies(ctx context.Context) ([]Policy, error)
 	GetPoliciesByCategory(ctx context.Context, category string) ([]Policy, error)
 	GetPolicyByID(ctx context.Context, id uuid.UUID) (Policy, error)
@@ -48,6 +50,7 @@ type Querier interface {
 	GetUserLoginDetails(ctx context.Context, email string) (GetUserLoginDetailsRow, error)
 	GetUserPolicies(ctx context.Context, userID uuid.UUID) ([]Policy, error)
 	GetUserPolicyIDs(ctx context.Context, userID uuid.UUID) ([]uuid.UUID, error)
+	RemoveLogoUrl(ctx context.Context, id uuid.UUID) error
 	RemoveUserPolicy(ctx context.Context, arg RemoveUserPolicyParams) error
 	SetAdminStatus(ctx context.Context, arg SetAdminStatusParams) (SetAdminStatusRow, error)
 	UnarchiveInvoice(ctx context.Context, arg UnarchiveInvoiceParams) error

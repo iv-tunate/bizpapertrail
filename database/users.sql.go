@@ -12,6 +12,26 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const addLogoUrl = `-- name: AddLogoUrl :one
+UPDATE users
+SET logo_url = $2,
+    updated_at = NOW()
+WHERE id = $1
+RETURNING logo_url
+`
+
+type AddLogoUrlParams struct {
+	ID      uuid.UUID `json:"id"`
+	LogoUrl string    `json:"logo_url"`
+}
+
+func (q *Queries) AddLogoUrl(ctx context.Context, arg AddLogoUrlParams) (string, error) {
+	row := q.db.QueryRow(ctx, addLogoUrl, arg.ID, arg.LogoUrl)
+	var logo_url string
+	err := row.Scan(&logo_url)
+	return logo_url, err
+}
+
 const blacklistUser = `-- name: BlacklistUser :one
 UPDATE users
 SET blacklisted = TRUE, updated_at = NOW()
@@ -214,8 +234,19 @@ func (q *Queries) GetBusinessName(ctx context.Context, id uuid.UUID) (string, er
 	return business_name, err
 }
 
+const getLogoUrl = `-- name: GetLogoUrl :one
+SELECT logo_url FROM users WHERE id = $1
+`
+
+func (q *Queries) GetLogoUrl(ctx context.Context, id uuid.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, getLogoUrl, id)
+	var logo_url string
+	err := row.Scan(&logo_url)
+	return logo_url, err
+}
+
 const getUserDetails = `-- name: GetUserDetails :one
-SELECT id, email, name, phone_number, business_name, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted
+SELECT id, email, name, phone_number, logo_url, business_name, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted
 FROM users WHERE id = $1
 `
 
@@ -224,6 +255,7 @@ type GetUserDetailsRow struct {
 	Email                     string             `json:"email"`
 	Name                      string             `json:"name"`
 	PhoneNumber               string             `json:"phone_number"`
+	LogoUrl                   string             `json:"logo_url"`
 	BusinessName              string             `json:"business_name"`
 	IsAdmin                   bool               `json:"is_admin"`
 	Premium                   bool               `json:"premium"`
@@ -242,6 +274,7 @@ func (q *Queries) GetUserDetails(ctx context.Context, id uuid.UUID) (GetUserDeta
 		&i.Email,
 		&i.Name,
 		&i.PhoneNumber,
+		&i.LogoUrl,
 		&i.BusinessName,
 		&i.IsAdmin,
 		&i.Premium,
@@ -326,11 +359,23 @@ func (q *Queries) GetUserLoginDetails(ctx context.Context, email string) (GetUse
 	return i, err
 }
 
+const removeLogoUrl = `-- name: RemoveLogoUrl :exec
+UPDATE users
+SET logo_url = 'none',
+    updated_at = NOW()
+WHERE id = $1
+`
+
+func (q *Queries) RemoveLogoUrl(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, removeLogoUrl, id)
+	return err
+}
+
 const setAdminStatus = `-- name: SetAdminStatus :one
 UPDATE users
 SET is_admin = $2, updated_at = NOW()
 WHERE id = $1
-RETURNING id, email, name, phone_number, business_name, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted
+RETURNING id, email, name, phone_number, logo_url, business_name, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted
 `
 
 type SetAdminStatusParams struct {
@@ -343,6 +388,7 @@ type SetAdminStatusRow struct {
 	Email                     string             `json:"email"`
 	Name                      string             `json:"name"`
 	PhoneNumber               string             `json:"phone_number"`
+	LogoUrl                   string             `json:"logo_url"`
 	BusinessName              string             `json:"business_name"`
 	IsAdmin                   bool               `json:"is_admin"`
 	Premium                   bool               `json:"premium"`
@@ -361,6 +407,7 @@ func (q *Queries) SetAdminStatus(ctx context.Context, arg SetAdminStatusParams) 
 		&i.Email,
 		&i.Name,
 		&i.PhoneNumber,
+		&i.LogoUrl,
 		&i.BusinessName,
 		&i.IsAdmin,
 		&i.Premium,
@@ -456,7 +503,7 @@ SET
   allow_delete_invoice_receipt = COALESCE($5::boolean, allow_delete_invoice_receipt),
   updated_at = NOW()
 WHERE id = $1
-RETURNING id, email, name, phone_number, business_name, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted
+RETURNING id, email, name, phone_number, logo_url, business_name, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted
 `
 
 type UpdateUserParams struct {
@@ -472,6 +519,7 @@ type UpdateUserRow struct {
 	Email                     string             `json:"email"`
 	Name                      string             `json:"name"`
 	PhoneNumber               string             `json:"phone_number"`
+	LogoUrl                   string             `json:"logo_url"`
 	BusinessName              string             `json:"business_name"`
 	IsAdmin                   bool               `json:"is_admin"`
 	Premium                   bool               `json:"premium"`
@@ -496,6 +544,7 @@ func (q *Queries) UpdateUser(ctx context.Context, arg UpdateUserParams) (UpdateU
 		&i.Email,
 		&i.Name,
 		&i.PhoneNumber,
+		&i.LogoUrl,
 		&i.BusinessName,
 		&i.IsAdmin,
 		&i.Premium,

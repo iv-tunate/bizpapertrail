@@ -44,6 +44,9 @@ func registerRoutes(e *echo.Echo, h *handlers.Handler) {
 	user.PUT("/policies/:id", h.RemovePolicy)
 	user.PUT("/profile", h.UpdateProfile)
 	user.DELETE("/account", h.DeleteAccount)
+	user.PUT("/logo", h.AddLogoUrl)
+	user.DELETE("/logo", h.RemoveLogoUrl)
+	user.GET("/logo", h.GetLogoUrl)
 
 	invoice := protected.Group("/invoice")
 	invoice.POST("", h.CreateInvoice)

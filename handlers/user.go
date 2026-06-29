@@ -627,5 +627,102 @@ func (h *Handler) DeleteAccount(c echo.Context) error {
 	cacheKey := utils.UserDetailkey(userId.String())
 	cache.UserDetailsCache.Delete(cacheKey)
 
+	h.Logger.InfoContext(ctx, "Account deleted successfully", "user_id", userId)
 	return utils.SuccessResponse(c, 200, "Account deleted successfully", nil, nil)
+}
+
+func (h *Handler) AddLogoUrl(c echo.Context) error {
+	ctx := c.Request().Context()
+	handler := "AddLogoUrl"
+	userIdStr, ok := c.Get(utils.UserIdKey).(string)
+	if !ok || userIdStr == "" {
+		h.Logger.ErrorContext(ctx, "[ERROR]: Failed to get user id", "handler", handler)
+		return utils.ErrorResponse(c, http.StatusUnauthorized, "Unauthorized", nil)
+	}
+
+	userId, err := uuid.Parse(userIdStr)
+	if err != nil {
+		h.Logger.ErrorContext(ctx, "[ERROR]: Failed to parse user id", "handler", handler, "error", err)
+		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid user ID format", nil)
+	}
+
+	var params struct {
+		LogoUrl string `json:"logo_url"`
+	}
+
+	if err := c.Bind(&params); err != nil {
+		h.Logger.ErrorContext(ctx, "[ERROR]: Failed to parse json body param", "handler", handler, "error", err)
+		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid json body param", nil)
+	}
+
+	url, err := h.DB.AddLogoUrl(ctx, database.AddLogoUrlParams{
+		ID:      userId,
+		LogoUrl: params.LogoUrl,
+	})
+
+	if err != nil {
+		statusCode, msg := utils.ParseDbError(err)
+		h.Logger.ErrorContext(ctx, "[ERROR]: Failed to add logo URL", "db_error", msg, "user_id", userId)
+		return utils.ErrorResponse(c, statusCode, msg, http.StatusText(statusCode))
+	}
+
+	cacheKey := utils.UserDetailkey(userId.String())
+	cache.UserDetailsCache.Delete(cacheKey)
+
+	h.Logger.InfoContext(ctx, "Logo URL added successfully", "user_id", userId)
+	return utils.SuccessResponse(c, 200, "Logo URL added successfully", url, nil)
+}
+
+func (h *Handler) RemoveLogoUrl(c echo.Context) error {
+	ctx := c.Request().Context()
+	handler := "RemoveLogoUrl"
+	userIdStr, ok := c.Get(utils.UserIdKey).(string)
+	if !ok || userIdStr == "" {
+		h.Logger.ErrorContext(ctx, "[ERROR]: Failed to get user id", "handler", handler)
+		return utils.ErrorResponse(c, http.StatusUnauthorized, "Unauthorized", nil)
+	}
+
+	userId, err := uuid.Parse(userIdStr)
+	if err != nil {
+		h.Logger.ErrorContext(ctx, "[ERROR]: Failed to parse user id", "handler", handler, "error", err)
+		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid user ID format", nil)
+	}
+
+	err = h.DB.RemoveLogoUrl(ctx, userId)
+	if err != nil {
+		statusCode, msg := utils.ParseDbError(err)
+		h.Logger.ErrorContext(ctx, "[ERROR]: Failed to remove logo URL", "db_error", msg, "user_id", userId)
+		return utils.ErrorResponse(c, statusCode, msg, http.StatusText(statusCode))
+	}
+
+	cacheKey := utils.UserDetailkey(userId.String())
+	cache.UserDetailsCache.Delete(cacheKey)
+
+	return utils.SuccessResponse(c, 200, "Logo URL removed successfully", nil, nil)
+}
+
+func (h *Handler) GetLogoUrl(c echo.Context) error {
+	ctx := c.Request().Context()
+	handler := "GetLogoUrl"
+	userIdStr, ok := c.Get(utils.UserIdKey).(string)
+	if !ok || userIdStr == "" {
+		h.Logger.ErrorContext(ctx, "[ERROR]: Failed to get user id", "handler", handler)
+		return utils.ErrorResponse(c, http.StatusUnauthorized, "Unauthorized", nil)
+	}
+
+	userId, err := uuid.Parse(userIdStr)
+	if err != nil {
+		h.Logger.ErrorContext(ctx, "[ERROR]: Failed to parse user id", "handler", handler, "error", err)
+		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid user ID format", nil)
+	}
+
+	url, err := h.DB.GetLogoUrl(ctx, userId)
+	if err != nil {
+		statusCode, msg := utils.ParseDbError(err)
+		h.Logger.ErrorContext(ctx, "[ERROR]: Failed to get logo URL", "db_error", msg, "user_id", userId)
+		return utils.ErrorResponse(c, statusCode, msg, http.StatusText(statusCode))
+	}
+
+	h.Logger.InfoContext(ctx, "Logo URL retrieved successfully", "user_id", userId)
+	return utils.SuccessResponse(c, 200, "Logo URL retrieved successfully", url, nil)
 }
