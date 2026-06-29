@@ -22,6 +22,7 @@ type Querier interface {
 	ArchiveReceipt(ctx context.Context, arg ArchiveReceiptParams) error
 	BlacklistUser(ctx context.Context, id uuid.UUID) (BlacklistUserRow, error)
 	ChangePassword(ctx context.Context, arg ChangePasswordParams) error
+	CheckPremiumStatus(ctx context.Context, id uuid.UUID) (CheckPremiumStatusRow, error)
 	CheckUserExistsViaEmail(ctx context.Context, email string) (bool, error)
 	CreateInvoice(ctx context.Context, arg CreateInvoiceParams) (uuid.UUID, error)
 	CreateReceipt(ctx context.Context, arg CreateReceiptParams) (uuid.UUID, error)

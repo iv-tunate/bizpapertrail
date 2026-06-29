@@ -90,6 +90,22 @@ func (q *Queries) ChangePassword(ctx context.Context, arg ChangePasswordParams) 
 	return err
 }
 
+const checkPremiumStatus = `-- name: CheckPremiumStatus :one
+SELECT premium, business_name FROM users WHERE id = $1
+`
+
+type CheckPremiumStatusRow struct {
+	Premium      bool   `json:"premium"`
+	BusinessName string `json:"business_name"`
+}
+
+func (q *Queries) CheckPremiumStatus(ctx context.Context, id uuid.UUID) (CheckPremiumStatusRow, error) {
+	row := q.db.QueryRow(ctx, checkPremiumStatus, id)
+	var i CheckPremiumStatusRow
+	err := row.Scan(&i.Premium, &i.BusinessName)
+	return i, err
+}
+
 const checkUserExistsViaEmail = `-- name: CheckUserExistsViaEmail :one
 SELECT EXISTS(
     SELECT 1 FROM users WHERE email = $1

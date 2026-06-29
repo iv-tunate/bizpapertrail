@@ -100,3 +100,6 @@ UPDATE users
 SET logo_url = 'none',
     updated_at = NOW()
 WHERE id = $1;
+
+-- name: CheckPremiumStatus :one
+SELECT premium, business_name FROM users WHERE id = $1;

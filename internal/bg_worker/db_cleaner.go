@@ -62,7 +62,7 @@ func StartBackgroundJob(h *handlers.Handler) {
 					"Location": "DeleteOldItems",
 				})
 			}else{
-				h.Logger.InfoContext(ctx, "Old invoices and receipts deleted successfully")
+				h.Logger.InfoContext(ctx, "Old invoices and receipts archived and/or deleted successfully")
 			}
 		}
 	}()
