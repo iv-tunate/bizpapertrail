@@ -38,7 +38,10 @@ type Querier interface {
 	GetArchivedReceipts(ctx context.Context, arg GetArchivedReceiptsParams) ([]ReceiptWithItem, error)
 	GetArchivedUserInvoices(ctx context.Context, arg GetArchivedUserInvoicesParams) ([]ArchivedInvoiceWithItem, error)
 	GetBusinessName(ctx context.Context, id uuid.UUID) (string, error)
+	GetDueInvoicesLink(ctx context.Context) ([]GetDueInvoicesLinkRow, error)
 	GetInvoiceById(ctx context.Context, invoiceID uuid.UUID) (InvoiceWithItem, error)
+	GetInvoiceLink(ctx context.Context, id uuid.UUID) (string, error)
+	GetInvoiceLinksDueOneDay(ctx context.Context) ([]GetInvoiceLinksDueOneDayRow, error)
 	GetLogoUrl(ctx context.Context, id uuid.UUID) (string, error)
 	GetPolicies(ctx context.Context) ([]Policy, error)
 	GetPoliciesByCategory(ctx context.Context, category string) ([]Policy, error)
@@ -62,6 +65,7 @@ type Querier interface {
 	UpdateInvoiceReceiptGenerationStatusFalse(ctx context.Context, arg UpdateInvoiceReceiptGenerationStatusFalseParams) error
 	UpdateInvoiceReceiptGenerationStatusTrue(ctx context.Context, arg UpdateInvoiceReceiptGenerationStatusTrueParams) error
 	UpdateInvoiceStatus(ctx context.Context, arg UpdateInvoiceStatusParams) error
+	UpdateInvoiceWithLink(ctx context.Context, arg UpdateInvoiceWithLinkParams) error
 	UpdateLastLoginDevice(ctx context.Context, arg UpdateLastLoginDeviceParams) error
 	UpdatePolicy(ctx context.Context, arg UpdatePolicyParams) error
 	UpdateReceipt(ctx context.Context, arg UpdateReceiptParams) error

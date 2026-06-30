@@ -187,6 +187,65 @@ func (q *Queries) GetArchivedUserInvoices(ctx context.Context, arg GetArchivedUs
 	return items, nil
 }
 
+const getDueInvoicesLink = `-- name: GetDueInvoicesLink :many
+SELECT
+  i.business_name,
+  i.invoice_number,
+  i.invoice_link,
+  i.customer_email,
+  i.customer_name,
+  (i.due_date)::TEXT as due_date,
+  (MAX(ii.currency)::TEXT || ' ' || SUM(ii.total)::TEXT)::TEXT AS total
+  FROM invoice i 
+  INNER JOIN invoice_item ii ON i.id = ii.invoice_id
+  INNER JOIN users u ON i.user_id = u.id
+  WHERE u.premium = TRUE 
+  AND i.receipt_generated = FALSE
+  AND i.status != 'paid' AND i.status != 'cancelled'
+  AND i.due_date >= NOW() - INTERVAL '1 day'
+  AND i.customer_email IS NOT NULL AND i.customer_email != ''
+  GROUP BY i.id
+  ORDER BY i.due_date ASC
+`
+
+type GetDueInvoicesLinkRow struct {
+	BusinessName  string `json:"business_name"`
+	InvoiceNumber string `json:"invoice_number"`
+	InvoiceLink   string `json:"invoice_link"`
+	CustomerEmail string `json:"customer_email"`
+	CustomerName  string `json:"customer_name"`
+	DueDate       string `json:"due_date"`
+	Total         string `json:"total"`
+}
+
+func (q *Queries) GetDueInvoicesLink(ctx context.Context) ([]GetDueInvoicesLinkRow, error) {
+	rows, err := q.db.Query(ctx, getDueInvoicesLink)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetDueInvoicesLinkRow
+	for rows.Next() {
+		var i GetDueInvoicesLinkRow
+		if err := rows.Scan(
+			&i.BusinessName,
+			&i.InvoiceNumber,
+			&i.InvoiceLink,
+			&i.CustomerEmail,
+			&i.CustomerName,
+			&i.DueDate,
+			&i.Total,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getInvoiceById = `-- name: GetInvoiceById :one
 SELECT invoice_id, user_id, invoice_number, business_name, customer_name, customer_email, customer_phone, due_date, discount, tax, notes, delivery_address, po_number, status, archived, archived_at, created_at, updated_at, receipt_generated, items FROM invoice_with_items WHERE invoice_id = $1
 `
@@ -217,6 +276,78 @@ func (q *Queries) GetInvoiceById(ctx context.Context, invoiceID uuid.UUID) (Invo
 		&i.Items,
 	)
 	return i, err
+}
+
+const getInvoiceLink = `-- name: GetInvoiceLink :one
+SELECT invoice_link from invoice WHERE id = $1
+`
+
+func (q *Queries) GetInvoiceLink(ctx context.Context, id uuid.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, getInvoiceLink, id)
+	var invoice_link string
+	err := row.Scan(&invoice_link)
+	return invoice_link, err
+}
+
+const getInvoiceLinksDueOneDay = `-- name: GetInvoiceLinksDueOneDay :many
+SELECT 
+  i.invoice_link, 
+  i.customer_email, 
+  i.customer_name, 
+  i.business_name,
+  i.invoice_number,
+  (i.due_date)::TEXT AS due_date, 
+  (MAX(ii.currency)::TEXT || ' ' || SUM(ii.total)::TEXT)::TEXT AS total
+  FROM invoice i 
+  INNER JOIN invoice_item ii ON i.id = ii.invoice_id
+  INNER JOIN users u ON i.user_id = u.id
+  WHERE u.premium = TRUE 
+  AND i.receipt_generated = FALSE
+  AND i.status != 'paid' AND i.status != 'cancelled'
+  AND i.due_date >= NOW() 
+  AND i.due_date <= NOW() + INTERVAL '1 day'
+  AND i.customer_email IS NOT NULL 
+  AND i.customer_email != ''
+  GROUP BY i.id
+  ORDER BY i.due_date ASC
+`
+
+type GetInvoiceLinksDueOneDayRow struct {
+	InvoiceLink   string `json:"invoice_link"`
+	CustomerEmail string `json:"customer_email"`
+	CustomerName  string `json:"customer_name"`
+	BusinessName  string `json:"business_name"`
+	InvoiceNumber string `json:"invoice_number"`
+	DueDate       string `json:"due_date"`
+	Total         string `json:"total"`
+}
+
+func (q *Queries) GetInvoiceLinksDueOneDay(ctx context.Context) ([]GetInvoiceLinksDueOneDayRow, error) {
+	rows, err := q.db.Query(ctx, getInvoiceLinksDueOneDay)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetInvoiceLinksDueOneDayRow
+	for rows.Next() {
+		var i GetInvoiceLinksDueOneDayRow
+		if err := rows.Scan(
+			&i.InvoiceLink,
+			&i.CustomerEmail,
+			&i.CustomerName,
+			&i.BusinessName,
+			&i.InvoiceNumber,
+			&i.DueDate,
+			&i.Total,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const getUserInvoices = `-- name: GetUserInvoices :many
@@ -386,5 +517,20 @@ type UpdateInvoiceStatusParams struct {
 
 func (q *Queries) UpdateInvoiceStatus(ctx context.Context, arg UpdateInvoiceStatusParams) error {
 	_, err := q.db.Exec(ctx, updateInvoiceStatus, arg.ID, arg.UserID, arg.Status)
+	return err
+}
+
+const updateInvoiceWithLink = `-- name: UpdateInvoiceWithLink :exec
+UPDATE invoice
+SET invoice_link = $2 WHERE id = $1
+`
+
+type UpdateInvoiceWithLinkParams struct {
+	ID          uuid.UUID `json:"id"`
+	InvoiceLink string    `json:"invoice_link"`
+}
+
+func (q *Queries) UpdateInvoiceWithLink(ctx context.Context, arg UpdateInvoiceWithLinkParams) error {
+	_, err := q.db.Exec(ctx, updateInvoiceWithLink, arg.ID, arg.InvoiceLink)
 	return err
 }

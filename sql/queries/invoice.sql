@@ -81,3 +81,54 @@ WHERE id = $1 AND user_id = $2;
 UPDATE invoice
 SET archived = TRUE, archived_at = NOW(), updated_at = NOW()
 WHERE id = $1 AND user_id = $2;
+
+-- name: UpdateInvoiceWithLink :exec
+UPDATE invoice
+SET invoice_link = $2 WHERE id = $1;
+
+-- name: GetInvoiceLink :one
+SELECT invoice_link from invoice WHERE id = $1;
+
+-- name: GetInvoiceLinksDueOneDay :many
+SELECT 
+  i.id AS invoice_id
+  i.invoice_link, 
+  i.customer_email, 
+  i.customer_name, 
+  i.business_name,
+  i.invoice_number,
+  (i.due_date)::TEXT AS due_date, 
+  (MAX(ii.currency)::TEXT || ' ' || SUM(ii.total)::TEXT)::TEXT AS total
+  FROM invoice i 
+  INNER JOIN invoice_item ii ON i.id = ii.invoice_id
+  INNER JOIN users u ON i.user_id = u.id
+  WHERE u.premium = TRUE 
+  AND i.receipt_generated = FALSE
+  AND i.status != 'paid' AND i.status != 'cancelled'
+  AND i.due_date >= NOW() 
+  AND i.due_date <= NOW() + INTERVAL '1 day'
+  AND i.customer_email IS NOT NULL 
+  AND i.customer_email != ''
+  GROUP BY i.id
+  ORDER BY i.due_date ASC;
+
+-- name: GetDueInvoicesLink :many
+SELECT
+  i.id AS invoice_id
+  i.business_name,
+  i.invoice_number,
+  i.invoice_link,
+  i.customer_email,
+  i.customer_name,
+  (i.due_date)::TEXT as due_date,
+  (MAX(ii.currency)::TEXT || ' ' || SUM(ii.total)::TEXT)::TEXT AS total
+  FROM invoice i 
+  INNER JOIN invoice_item ii ON i.id = ii.invoice_id
+  INNER JOIN users u ON i.user_id = u.id
+  WHERE u.premium = TRUE 
+  AND i.receipt_generated = FALSE
+  AND i.status != 'paid' AND i.status != 'cancelled'
+  AND i.due_date >= NOW() - INTERVAL '1 day'
+  AND i.customer_email IS NOT NULL AND i.customer_email != ''
+  GROUP BY i.id
+  ORDER BY i.due_date ASC;

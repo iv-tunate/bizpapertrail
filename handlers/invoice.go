@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/google/uuid"
@@ -11,8 +12,10 @@ import (
 	"github.com/iv-tunate/bizpapertrail/internal/cache"
 	"github.com/iv-tunate/bizpapertrail/internal/models"
 	"github.com/iv-tunate/bizpapertrail/internal/utils"
+	"github.com/iv-tunate/bizpapertrail/internal/utils/mailer"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/labstack/echo"
+	"golang.org/x/crypto/bcrypt"
 )
 
 func (h *Handler) CreateInvoice(c echo.Context) error {
@@ -142,6 +145,38 @@ func (h *Handler) CreateInvoice(c echo.Context) error {
 		}
 	}
 	_, err = qtx.AddInvoiceItems(ctx, batchItems)
+	if err != nil {
+		statusCode, msg := utils.ParseDbError(err)
+		h.Logger.ErrorContext(ctx, "[ERROR]: An error occurred while saving invoice item", "Details:", map[string]any{
+			"Error":    msg,
+			"Location": handler,
+			"Business": business,
+			"user_id":  user_id,
+		})
+		return utils.ErrorResponse(c, statusCode, msg, http.StatusText(statusCode))
+	}
+
+	invoice_id_hash, err := bcrypt.GenerateFromPassword(invoice_id[:], bcrypt.DefaultCost)
+	if err != nil {
+		h.Logger.ErrorContext(ctx, "[ERROR]: An error occured while generating an invoice hash",
+			"Details", map[string]any{
+				"Handler":     handler,
+				"Error(s)":    err,
+				"status_code": 500,
+				"Business": business,
+			})
+		return utils.ErrorResponse(c, http.StatusInternalServerError, "An internal Server Error occued...Please try again", "Internal Server Error")
+	}
+
+	env := os.Getenv("ENV")
+	feurl := fmt.Sprintf("%v_FE_URL",env)
+	invoice_url := fmt.Sprintf("%s/public/invoice/%s", feurl,string(invoice_id_hash))
+
+	err = qtx.UpdateInvoiceWithLink(ctx, database.UpdateInvoiceWithLinkParams{
+		ID: invoice_id,
+		InvoiceLink: invoice_url,
+	})
+
 	if err != nil {
 		statusCode, msg := utils.ParseDbError(err)
 		h.Logger.ErrorContext(ctx, "[ERROR]: An error occurred while saving invoice item", "Details:", map[string]any{
@@ -698,4 +733,103 @@ func (h *Handler) UnArchiveInvoice(c echo.Context) error {
 			"invoice_id": invoice_id,
 		})
 	return utils.SuccessResponse(c, http.StatusAccepted, "Operation Successful", nil, nil)
+}
+
+
+func(h *Handler) SendDueDateReminder(c echo.Context) error{
+	handler := "SendDueDateReminder"
+	ctx := c.Request().Context()
+
+	type jsonBody struct{
+		CustomerEmail 	string 				`json:"customer_email" validate:"required, email_regex"`
+		CustomerName    string             	`json:"customer_name" validate:"required"`
+		DueDate         *time.Time         	`json:"due_date" validate:"required"`
+		BusinessName 	string 				`json:"business_name" validate:"required"`
+		Amount 			string 				`json:"total_amount" validate:"required"`
+		InvoiceNumber 	string 				`json:"invoice_number" validate:"required"`
+	}
+
+	userId, err := uuid.Parse(c.Get(utils.UserIdKey).(string))
+		if err != nil {
+		h.Logger.InfoContext(ctx, "unable to parse invalid user id", "Details", map[string]any{
+			"Location": handler,
+			"UserId":   userId,
+		})
+
+		return utils.ErrorResponse(c, http.StatusBadRequest, "and error occured", err.Error())
+	}
+
+	invoice_id, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		h.Logger.InfoContext(ctx, "unable to parse invalid invoice id", "Details", map[string]any{
+			"Location":   handler,
+			"invoice_id": invoice_id,
+		})
+
+		return utils.ErrorResponse(c, http.StatusBadRequest, "and error occured", err.Error())
+	}
+
+	params := &jsonBody{}
+
+	if err := c.Bind(&params); err != nil {
+		h.Logger.ErrorContext(ctx, "[ERROR]: Failed to parse json body param","details:", map[string]any{
+			"error": err,
+			"user_id": userId,
+			"business name": params.BusinessName,
+			"Location": handler,			
+		})
+		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid json body param", nil)
+	}
+
+	user, err := h.DB.CheckPremiumStatus(ctx, userId)
+	if err != nil {
+		statusCode, msg := utils.ParseDbError(err)
+		h.Logger.ErrorContext(ctx, "[ERROR]: Failed to check premium status", "db_error", msg, "user_id", userId)
+		return utils.ErrorResponse(c, statusCode, msg, http.StatusText(statusCode))
+	}
+
+	if !user.Premium {
+		h.Logger.WarnContext(ctx, "[WARN]: Attempt to send due date reminder by non premium user", "user_id", userId, "business_name", user.BusinessName)
+		return utils.ErrorResponse(c, http.StatusForbidden, "This is a premium feature meant for only pro users, kindly upgrade to premium", nil)
+	}
+
+	invoice_url, err := h.DB.GetInvoiceLink(ctx, invoice_id)
+	if err != nil {
+		statusCode, msg := utils.ParseDbError(err)
+		h.Logger.ErrorContext(ctx, "[ERROR]: An error occured while fetching invoice link", "details:", map[string]any{
+			"db_error": msg,
+			"error": err,
+			"user_id": userId,
+			"business name": params.BusinessName,
+			"Location": handler,			
+		})
+		return utils.ErrorResponse(c, statusCode, "An error occured", http.StatusText(statusCode))
+	}
+
+	emailBody := mailer.InvoiceDueDateReminder(params.CustomerName, params.InvoiceNumber, 
+											params.DueDate.String(), params.Amount, params.BusinessName, invoice_url)
+	err = h.Mailer.SendMailWithBrevo(ctx, params.CustomerEmail, params.CustomerName,
+												 "Invoice Due Date Reminder", emailBody)
+	if err != nil {
+		h.Logger.ErrorContext(ctx, "An error occured while sending an invoice due date reminder mail",
+			"Error Details", map[string]any{
+				"Handler": handler,
+				"Error":   err,
+				"user_id": userId,
+				"business name": params.BusinessName,
+				"Location": handler,
+				"TO": params.CustomerEmail,
+			},
+		)
+		return utils.ErrorResponse(c, http.StatusInternalServerError, "An internal Server Error occued...Please try again", "Internal Server Error")
+	}
+
+	h.Logger.InfoContext(ctx, "Invoice reminder mail sent successfully",
+		"Details", map[string]any{
+			"user_id": userId,
+				"business name": params.BusinessName,
+				"Location": handler,
+				"TO": params.CustomerEmail,
+		})
+	return utils.SuccessResponse(c, 200, "Reminder Successfully sent", nil, nil)
 }
