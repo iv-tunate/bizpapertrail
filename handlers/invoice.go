@@ -166,7 +166,7 @@ func (h *Handler) CreateInvoice(c echo.Context) error {
 	feurlEnv := fmt.Sprintf("%v_FE_URL", env)
 	feurl := os.Getenv(feurlEnv)
 
-	invoice_url := fmt.Sprintf("%s/public/invoice/%s?sig=%s", feurl, invoice_id_hash, signature)
+	invoice_url := fmt.Sprintf("%s/invoice/%s?sig=%s", feurl, invoice_id_hash, signature)
 
 	err = qtx.UpdateInvoiceWithLink(ctx, database.UpdateInvoiceWithLinkParams{
 			ID:          invoice_id,
