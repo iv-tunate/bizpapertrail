@@ -19,6 +19,8 @@ func registerRoutes(e *echo.Echo, h *handlers.Handler) {
 
 	e.Use(middlewares.RecoverMiddleware)
 	e.GET("/health", h.CheckServerStatus)
+	e.GET("public/invoice/:id", h.GetInvoiceByIdPublic)
+
 	api := e.Group("/api")
 
 	public := api.Group("/account")
@@ -58,6 +60,7 @@ func registerRoutes(e *echo.Echo, h *handlers.Handler) {
 	invoice.PUT("/archive/:id", h.ArchiveInvoice)
 	invoice.PUT("/unarchive/:id", h.UnArchiveInvoice)
 	invoice.DELETE("/:id", h.DeleteInvoice)
+	invoice.POST("/send-due-date-reminder/:id", h.SendDueDateReminder)
 
 	receipt := protected.Group("/receipt")
 	receipt.POST("", h.GenerateReceipt)

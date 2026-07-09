@@ -121,7 +121,6 @@ func StartBackgroundJob(h *handlers.Handler) {
                     "Status Code": statusCode,
                 })
             } else {
-                // Wrapped this second loop in an else block as well for consistency and safety
                 for _, item := range invoices {
                     emailContent := mailer.InvoiceDueDateReminder(item.CustomerName, item.InvoiceNumber,
                         item.DueDate, item.Total, item.BusinessName, item.InvoiceLink)

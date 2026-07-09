@@ -1,10 +1,14 @@
 package utils
 
 import (
+	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha512"
+	"encoding/hex"
 	"fmt"
 	"log/slog"
 	"math/big"
+	"os"
 	"regexp"
 	"strings"
 	"time"
@@ -60,4 +64,16 @@ func GenerateInvoiceToken(businessName string) (string, error) {
 	invoiceToken := fmt.Sprintf("INV-%s-%d-%d", cleanName, randomDigits, time.Now().UnixNano()%100000)
 
 	return invoiceToken, nil
+}
+
+func GenerateHashSignature(id string) string {
+	h := hmac.New(sha512.New, []byte(os.Getenv("SECRET_KEY")))
+	h.Write([]byte(id))
+	signature := hex.EncodeToString(h.Sum(nil))
+
+	return signature
+}
+
+func ConfirmHashedSignature(id, signature string) bool {
+	return GenerateHashSignature(id) == signature
 }

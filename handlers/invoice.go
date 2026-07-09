@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"encoding/base64"
 	"fmt"
 	"net/http"
 	"os"
@@ -15,7 +16,6 @@ import (
 	"github.com/iv-tunate/bizpapertrail/internal/utils/mailer"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/labstack/echo"
-	"golang.org/x/crypto/bcrypt"
 )
 
 func (h *Handler) CreateInvoice(c echo.Context) error {
@@ -156,25 +156,20 @@ func (h *Handler) CreateInvoice(c echo.Context) error {
 		return utils.ErrorResponse(c, statusCode, msg, http.StatusText(statusCode))
 	}
 
-	invoice_id_hash, err := bcrypt.GenerateFromPassword(invoice_id[:], bcrypt.DefaultCost)
-	if err != nil {
-		h.Logger.ErrorContext(ctx, "[ERROR]: An error occured while generating an invoice hash",
-			"Details", map[string]any{
-				"Handler":     handler,
-				"Error(s)":    err,
-				"status_code": 500,
-				"Business": business,
-			})
-		return utils.ErrorResponse(c, http.StatusInternalServerError, "An internal Server Error occued...Please try again", "Internal Server Error")
-	}
+	invoiceIDStr := invoice_id.String() 
+	invoice_id_hash := base64.RawURLEncoding.EncodeToString([]byte(invoiceIDStr))
+
+
+	signature := utils.GenerateHashSignature(invoiceIDStr)
 
 	env := os.Getenv("ENV")
-	feurl := fmt.Sprintf("%v_FE_URL",env)
-	invoice_url := fmt.Sprintf("%s/public/invoice/%s", feurl,string(invoice_id_hash))
+	feurl := fmt.Sprintf("%v_FE_URL", env)
+
+	invoice_url := fmt.Sprintf("%s/public/invoice/%s?sig=%s", feurl, invoice_id_hash, signature)
 
 	err = qtx.UpdateInvoiceWithLink(ctx, database.UpdateInvoiceWithLinkParams{
-		ID: invoice_id,
-		InvoiceLink: invoice_url,
+			ID:          invoice_id,
+			InvoiceLink: invoice_url,
 	})
 
 	if err != nil {
@@ -832,4 +827,47 @@ func(h *Handler) SendDueDateReminder(c echo.Context) error{
 				"TO": params.CustomerEmail,
 		})
 	return utils.SuccessResponse(c, 200, "Reminder Successfully sent", nil, nil)
+}
+
+func (h *Handler) GetInvoiceByIdPublic(c echo.Context) error {
+    handler := "GetInvoiceByIdPublic"
+    ctx := c.Request().Context()
+
+    invoice_id := c.Param("id")
+    receivedSig := c.QueryParam("sig") 
+
+    if invoice_id == "" || receivedSig == "" {
+        h.Logger.InfoContext(ctx, "Missing invoice id or signature", "Details", map[string]any{
+            "Location": handler,
+        })
+        return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid invoice request", http.StatusText(http.StatusBadRequest))
+    }
+
+    decoded_bytes, err := base64.RawURLEncoding.DecodeString(invoice_id)
+    if err != nil {
+        h.Logger.WarnContext(ctx, "Error decoding invoice id", "details:", map[string]any{"Location": handler})
+        return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid invoice link", http.StatusText(http.StatusBadRequest))
+    }
+    decoded_id_str := string(decoded_bytes)
+
+    if !utils.ConfirmHashedSignature(decoded_id_str, receivedSig) {
+        h.Logger.WarnContext(ctx, "Signature verification failed", "details:", map[string]any{
+            "Location": handler,
+            "invoice_id": decoded_id_str,
+        })
+        return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid signature token", http.StatusText(http.StatusBadRequest))
+    }
+
+    id, err := uuid.Parse(decoded_id_str)
+    if err != nil {
+        return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid identifier format", err.Error())
+    }
+
+    invoice, err := h.DB.GetInvoiceById(ctx, id)
+    if err != nil {
+        statusCode, msg := utils.ParseDbError(err)
+        return utils.ErrorResponse(c, statusCode, "An error occurred", msg)
+    }
+
+    return utils.SuccessResponse(c, http.StatusOK, "Invoice fetched successfully", invoice, nil)
 }
