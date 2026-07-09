@@ -163,7 +163,8 @@ func (h *Handler) CreateInvoice(c echo.Context) error {
 	signature := utils.GenerateHashSignature(invoiceIDStr)
 
 	env := os.Getenv("ENV")
-	feurl := fmt.Sprintf("%v_FE_URL", env)
+	feurlEnv := fmt.Sprintf("%v_FE_URL", env)
+	feurl := os.Getenv(feurlEnv)
 
 	invoice_url := fmt.Sprintf("%s/public/invoice/%s?sig=%s", feurl, invoice_id_hash, signature)
 
