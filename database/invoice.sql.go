@@ -189,6 +189,7 @@ func (q *Queries) GetArchivedUserInvoices(ctx context.Context, arg GetArchivedUs
 
 const getDueInvoicesLink = `-- name: GetDueInvoicesLink :many
 SELECT
+  i.id AS invoice_id,
   i.business_name,
   i.invoice_number,
   i.invoice_link,
@@ -209,13 +210,14 @@ SELECT
 `
 
 type GetDueInvoicesLinkRow struct {
-	BusinessName  string `json:"business_name"`
-	InvoiceNumber string `json:"invoice_number"`
-	InvoiceLink   string `json:"invoice_link"`
-	CustomerEmail string `json:"customer_email"`
-	CustomerName  string `json:"customer_name"`
-	DueDate       string `json:"due_date"`
-	Total         string `json:"total"`
+	InvoiceID     uuid.UUID `json:"invoice_id"`
+	BusinessName  string    `json:"business_name"`
+	InvoiceNumber string    `json:"invoice_number"`
+	InvoiceLink   string    `json:"invoice_link"`
+	CustomerEmail string    `json:"customer_email"`
+	CustomerName  string    `json:"customer_name"`
+	DueDate       string    `json:"due_date"`
+	Total         string    `json:"total"`
 }
 
 func (q *Queries) GetDueInvoicesLink(ctx context.Context) ([]GetDueInvoicesLinkRow, error) {
@@ -228,6 +230,7 @@ func (q *Queries) GetDueInvoicesLink(ctx context.Context) ([]GetDueInvoicesLinkR
 	for rows.Next() {
 		var i GetDueInvoicesLinkRow
 		if err := rows.Scan(
+			&i.InvoiceID,
 			&i.BusinessName,
 			&i.InvoiceNumber,
 			&i.InvoiceLink,
@@ -291,6 +294,7 @@ func (q *Queries) GetInvoiceLink(ctx context.Context, id uuid.UUID) (string, err
 
 const getInvoiceLinksDueOneDay = `-- name: GetInvoiceLinksDueOneDay :many
 SELECT 
+  i.id AS invoice_id,
   i.invoice_link, 
   i.customer_email, 
   i.customer_name, 
@@ -313,13 +317,14 @@ SELECT
 `
 
 type GetInvoiceLinksDueOneDayRow struct {
-	InvoiceLink   string `json:"invoice_link"`
-	CustomerEmail string `json:"customer_email"`
-	CustomerName  string `json:"customer_name"`
-	BusinessName  string `json:"business_name"`
-	InvoiceNumber string `json:"invoice_number"`
-	DueDate       string `json:"due_date"`
-	Total         string `json:"total"`
+	InvoiceID     uuid.UUID `json:"invoice_id"`
+	InvoiceLink   string    `json:"invoice_link"`
+	CustomerEmail string    `json:"customer_email"`
+	CustomerName  string    `json:"customer_name"`
+	BusinessName  string    `json:"business_name"`
+	InvoiceNumber string    `json:"invoice_number"`
+	DueDate       string    `json:"due_date"`
+	Total         string    `json:"total"`
 }
 
 func (q *Queries) GetInvoiceLinksDueOneDay(ctx context.Context) ([]GetInvoiceLinksDueOneDayRow, error) {
@@ -332,6 +337,7 @@ func (q *Queries) GetInvoiceLinksDueOneDay(ctx context.Context) ([]GetInvoiceLin
 	for rows.Next() {
 		var i GetInvoiceLinksDueOneDayRow
 		if err := rows.Scan(
+			&i.InvoiceID,
 			&i.InvoiceLink,
 			&i.CustomerEmail,
 			&i.CustomerName,

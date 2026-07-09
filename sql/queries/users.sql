@@ -31,7 +31,7 @@ SELECT id, email, name, phone_number, business_name, is_admin, premium, allow_de
 FROM users WHERE email = $1;
 
 -- name: GetUserLoginDetails :one
-SELECT id, email, name, password, last_login_device, is_admin, verified, blacklisted
+SELECT id, email, name, password, last_login_device, is_admin, verified, blacklisted, premium
 FROM users WHERE email = $1;
 
 -- name: UpdateLastLoginDevice :exec

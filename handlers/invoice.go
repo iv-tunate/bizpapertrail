@@ -736,16 +736,16 @@ func(h *Handler) SendDueDateReminder(c echo.Context) error{
 	ctx := c.Request().Context()
 
 	type jsonBody struct{
-		CustomerEmail 	string 				`json:"customer_email" validate:"required, email_regex"`
+		CustomerEmail 	string 				`json:"customer_email" validate:"required,email_regex"`
 		CustomerName    string             	`json:"customer_name" validate:"required"`
-		DueDate         *time.Time         	`json:"due_date" validate:"required"`
+		DueDate         string             	`json:"due_date"`
 		BusinessName 	string 				`json:"business_name" validate:"required"`
 		Amount 			string 				`json:"total_amount" validate:"required"`
 		InvoiceNumber 	string 				`json:"invoice_number" validate:"required"`
 	}
 
 	userId, err := uuid.Parse(c.Get(utils.UserIdKey).(string))
-		if err != nil {
+	if err != nil {
 		h.Logger.InfoContext(ctx, "unable to parse invalid user id", "Details", map[string]any{
 			"Location": handler,
 			"UserId":   userId,
@@ -766,12 +766,12 @@ func(h *Handler) SendDueDateReminder(c echo.Context) error{
 
 	params := &jsonBody{}
 
-	if err := c.Bind(&params); err != nil {
-		h.Logger.ErrorContext(ctx, "[ERROR]: Failed to parse json body param","details:", map[string]any{
-			"error": err,
-			"user_id": userId,
+	if err := BindAndValidate(c, params); err != nil {
+		h.Logger.ErrorContext(ctx, "[ERROR]: Failed to parse json body param", "details:", map[string]any{
+			"error":         err,
+			"user_id":       userId,
 			"business name": params.BusinessName,
-			"Location": handler,			
+			"Location":      handler,
 		})
 		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid json body param", nil)
 	}
@@ -801,8 +801,8 @@ func(h *Handler) SendDueDateReminder(c echo.Context) error{
 		return utils.ErrorResponse(c, statusCode, "An error occured", http.StatusText(statusCode))
 	}
 
-	emailBody := mailer.InvoiceDueDateReminder(params.CustomerName, params.InvoiceNumber, 
-											params.DueDate.String(), params.Amount, params.BusinessName, invoice_url)
+	emailBody := mailer.InvoiceDueDateReminder(params.CustomerName, params.InvoiceNumber,
+											params.DueDate, params.Amount, params.BusinessName, invoice_url)
 	err = h.Mailer.SendMailWithBrevo(ctx, params.CustomerEmail, params.CustomerName,
 												 "Invoice Due Date Reminder", emailBody)
 	if err != nil {
@@ -869,5 +869,14 @@ func (h *Handler) GetInvoiceByIdPublic(c echo.Context) error {
         return utils.ErrorResponse(c, statusCode, "An error occurred", msg)
     }
 
-    return utils.SuccessResponse(c, http.StatusOK, "Invoice fetched successfully", invoice, nil)
+	policies, err := h.DB.GetUserPolicies(ctx, invoice.UserID)
+	if err != nil {
+		statusCode, msg := utils.ParseDbError(err)
+		return utils.ErrorResponse(c, statusCode, "An error occurred", msg)
+	}
+
+    return utils.SuccessResponse(c, http.StatusOK, "Invoice fetched successfully", map[string]any{
+		"invoice": invoice,
+		"policies": policies,
+	}, nil)
 }

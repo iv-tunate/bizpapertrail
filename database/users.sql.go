@@ -344,7 +344,7 @@ func (q *Queries) GetUserDetailsViaEmail(ctx context.Context, email string) (Get
 }
 
 const getUserLoginDetails = `-- name: GetUserLoginDetails :one
-SELECT id, email, name, password, last_login_device, is_admin, verified, blacklisted
+SELECT id, email, name, password, last_login_device, is_admin, verified, blacklisted, premium
 FROM users WHERE email = $1
 `
 
@@ -357,6 +357,7 @@ type GetUserLoginDetailsRow struct {
 	IsAdmin         bool      `json:"is_admin"`
 	Verified        bool      `json:"verified"`
 	Blacklisted     bool      `json:"blacklisted"`
+	Premium         bool      `json:"premium"`
 }
 
 func (q *Queries) GetUserLoginDetails(ctx context.Context, email string) (GetUserLoginDetailsRow, error) {
@@ -371,6 +372,7 @@ func (q *Queries) GetUserLoginDetails(ctx context.Context, email string) (GetUse
 		&i.IsAdmin,
 		&i.Verified,
 		&i.Blacklisted,
+		&i.Premium,
 	)
 	return i, err
 }

@@ -91,7 +91,7 @@ SELECT invoice_link from invoice WHERE id = $1;
 
 -- name: GetInvoiceLinksDueOneDay :many
 SELECT 
-  i.id AS invoice_id
+  i.id AS invoice_id,
   i.invoice_link, 
   i.customer_email, 
   i.customer_name, 
@@ -114,7 +114,7 @@ SELECT
 
 -- name: GetDueInvoicesLink :many
 SELECT
-  i.id AS invoice_id
+  i.id AS invoice_id,
   i.business_name,
   i.invoice_number,
   i.invoice_link,
