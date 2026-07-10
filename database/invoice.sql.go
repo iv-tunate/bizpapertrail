@@ -46,7 +46,7 @@ SET
     updated_at = NOW()
 FROM "users" u
 WHERE i.user_id = u.id
-  AND i.created_at < NOW() - INTERVAL '6 months'
+  AND i.created_at < NOW() - INTERVAL '1 month'
   AND u.allow_delete_invoice_receipt = TRUE
 `
 
@@ -125,7 +125,7 @@ const deleteOldInvoicesBG = `-- name: DeleteOldInvoicesBG :exec
 DELETE FROM invoice i
 USING users u
 WHERE i.user_id = u.id
-  AND i.archived_at < NOW() - INTERVAL '6 months'
+  AND i.archived_at < NOW() - INTERVAL '6 weeks'
   AND u.allow_delete_invoice_receipt = TRUE
 `
 

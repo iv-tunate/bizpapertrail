@@ -68,7 +68,7 @@ DELETE FROM receipt r
 USING invoice i, users u
 WHERE u.id = r.id AND r.invoice_id = i.id 
 AND i.archived = TRUE
-AND i.archived_at < NOW() - INTERVAL '6 months'
+AND i.archived_at < NOW() - INTERVAL '6 weeks'
 AND u.allow_delete_invoice_receipt = TRUE
 `
 
