@@ -47,6 +47,41 @@ func (q *Queries) AddInvoiceItems(ctx context.Context, arg []AddInvoiceItemsPara
 	return q.db.CopyFrom(ctx, []string{"invoice_item"}, []string{"invoice_id", "name", "quantity", "currency", "unit", "unit_price", "total"}, &iteratorForAddInvoiceItems{rows: arg})
 }
 
+// iteratorForAddPlans implements pgx.CopyFromSource.
+type iteratorForAddPlans struct {
+	rows                 []AddPlansParams
+	skippedFirstNextCall bool
+}
+
+func (r *iteratorForAddPlans) Next() bool {
+	if len(r.rows) == 0 {
+		return false
+	}
+	if !r.skippedFirstNextCall {
+		r.skippedFirstNextCall = true
+		return true
+	}
+	r.rows = r.rows[1:]
+	return len(r.rows) > 0
+}
+
+func (r iteratorForAddPlans) Values() ([]interface{}, error) {
+	return []interface{}{
+		r.rows[0].PlanName,
+		r.rows[0].DurationMonths,
+		r.rows[0].Price,
+		r.rows[0].VariantID,
+	}, nil
+}
+
+func (r iteratorForAddPlans) Err() error {
+	return nil
+}
+
+func (q *Queries) AddPlans(ctx context.Context, arg []AddPlansParams) (int64, error) {
+	return q.db.CopyFrom(ctx, []string{"subscription_plans"}, []string{"plan_name", "duration_months", "price", "variant_id"}, &iteratorForAddPlans{rows: arg})
+}
+
 // iteratorForAddPolicies implements pgx.CopyFromSource.
 type iteratorForAddPolicies struct {
 	rows                 []AddPoliciesParams

@@ -55,6 +55,18 @@ type InvoiceWithItem struct {
 	Items            interface{}        `json:"items"`
 }
 
+type PaymentDetail struct {
+	ID              uuid.UUID          `json:"id"`
+	UserID          uuid.UUID          `json:"user_id"`
+	AmountPaid      pgtype.Numeric     `json:"amount_paid"`
+	Currency        string             `json:"currency"`
+	PaymentStatus   string             `json:"payment_status"`
+	SubscriptionID  pgtype.UUID        `json:"subscription_id"`
+	ProviderOrderID string             `json:"provider_order_id"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+}
+
 type Policy struct {
 	ID          uuid.UUID          `json:"id"`
 	Title       string             `json:"title"`
@@ -89,8 +101,32 @@ type ReceiptWithItem struct {
 	ReceiptGenerated pgtype.Bool        `json:"receipt_generated"`
 }
 
+type SubscriptionPlan struct {
+	ID             uuid.UUID          `json:"id"`
+	PlanName       string             `json:"plan_name"`
+	DurationMonths int32              `json:"duration_months"`
+	Price          pgtype.Numeric     `json:"price"`
+	VariantID      string             `json:"variant_id"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
+}
+
 type UserPolicy struct {
 	UserID    uuid.UUID          `json:"user_id"`
 	PolicyID  uuid.UUID          `json:"policy_id"`
 	CreatedAt pgtype.Timestamptz `json:"created_at"`
+}
+
+type UserSubscription struct {
+	ID            uuid.UUID          `json:"id"`
+	UserID        uuid.UUID          `json:"user_id"`
+	PlanID        pgtype.UUID        `json:"plan_id"`
+	PlanName      string             `json:"plan_name"`
+	Status        string             `json:"status"`
+	PeriodStart   pgtype.Timestamptz `json:"period_start"`
+	PeriodEnd     pgtype.Timestamptz `json:"period_end"`
+	ProviderSubID string             `json:"provider_sub_id"`
+	Provider      string             `json:"provider"`
+	CreatedAt     pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
 }

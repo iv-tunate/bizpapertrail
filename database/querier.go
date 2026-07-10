@@ -13,6 +13,9 @@ import (
 type Querier interface {
 	AddInvoiceItems(ctx context.Context, arg []AddInvoiceItemsParams) (int64, error)
 	AddLogoUrl(ctx context.Context, arg AddLogoUrlParams) (string, error)
+	AddPaymentDetail(ctx context.Context, arg AddPaymentDetailParams) error
+	AddPlan(ctx context.Context, arg AddPlanParams) error
+	AddPlans(ctx context.Context, arg []AddPlansParams) (int64, error)
 	AddPolicies(ctx context.Context, arg []AddPoliciesParams) (int64, error)
 	AddPolicy(ctx context.Context, arg AddPolicyParams) error
 	AddUserPolicies(ctx context.Context, arg []AddUserPoliciesParams) (int64, error)
@@ -27,13 +30,18 @@ type Querier interface {
 	CreateInvoice(ctx context.Context, arg CreateInvoiceParams) (uuid.UUID, error)
 	CreateReceipt(ctx context.Context, arg CreateReceiptParams) (uuid.UUID, error)
 	CreateUser(ctx context.Context, arg CreateUserParams) (CreateUserRow, error)
+	CreateUserSubscription(ctx context.Context, arg CreateUserSubscriptionParams) error
 	DeleteInvoice(ctx context.Context, arg DeleteInvoiceParams) error
 	DeleteInvoiceItems(ctx context.Context, invoiceID uuid.UUID) error
 	DeleteOldInvoicesBG(ctx context.Context) error
 	DeleteOldReceipts(ctx context.Context) error
+	DeletePlan(ctx context.Context, id uuid.UUID) error
 	DeletePolicy(ctx context.Context, id uuid.UUID) (Policy, error)
 	DeleteReceipt(ctx context.Context, arg DeleteReceiptParams) (uuid.UUID, error)
 	DeleteUser(ctx context.Context, id uuid.UUID) error
+	ExpireUserSubscriptions(ctx context.Context) error
+	ExpireUsersPremium(ctx context.Context) error
+	GetActiveUserSubscription(ctx context.Context, userID uuid.UUID) (UserSubscription, error)
 	GetAllUsers(ctx context.Context) ([]GetAllUsersRow, error)
 	GetArchivedReceipts(ctx context.Context, arg GetArchivedReceiptsParams) ([]ReceiptWithItem, error)
 	GetArchivedUserInvoices(ctx context.Context, arg GetArchivedUserInvoicesParams) ([]ArchivedInvoiceWithItem, error)
@@ -43,6 +51,10 @@ type Querier interface {
 	GetInvoiceLink(ctx context.Context, id uuid.UUID) (string, error)
 	GetInvoiceLinksDueOneDay(ctx context.Context) ([]GetInvoiceLinksDueOneDayRow, error)
 	GetLogoUrl(ctx context.Context, id uuid.UUID) (string, error)
+	GetPaymentDetail(ctx context.Context, id uuid.UUID) (PaymentDetail, error)
+	GetPaymentDetailsByUserId(ctx context.Context, arg GetPaymentDetailsByUserIdParams) ([]PaymentDetail, error)
+	GetPlan(ctx context.Context, id uuid.UUID) (SubscriptionPlan, error)
+	GetPlans(ctx context.Context) ([]SubscriptionPlan, error)
 	GetPolicies(ctx context.Context) ([]Policy, error)
 	GetPoliciesByCategory(ctx context.Context, category string) ([]Policy, error)
 	GetPolicyByID(ctx context.Context, id uuid.UUID) (Policy, error)
@@ -54,6 +66,7 @@ type Querier interface {
 	GetUserLoginDetails(ctx context.Context, email string) (GetUserLoginDetailsRow, error)
 	GetUserPolicies(ctx context.Context, userID uuid.UUID) ([]Policy, error)
 	GetUserPolicyIDs(ctx context.Context, userID uuid.UUID) ([]uuid.UUID, error)
+	GetUserSubscription(ctx context.Context, userID uuid.UUID) (UserSubscription, error)
 	RemoveLogoUrl(ctx context.Context, id uuid.UUID) error
 	RemoveUserPolicy(ctx context.Context, arg RemoveUserPolicyParams) error
 	SetAdminStatus(ctx context.Context, arg SetAdminStatusParams) (SetAdminStatusRow, error)
@@ -67,6 +80,7 @@ type Querier interface {
 	UpdateInvoiceStatus(ctx context.Context, arg UpdateInvoiceStatusParams) error
 	UpdateInvoiceWithLink(ctx context.Context, arg UpdateInvoiceWithLinkParams) error
 	UpdateLastLoginDevice(ctx context.Context, arg UpdateLastLoginDeviceParams) error
+	UpdatePlan(ctx context.Context, arg UpdatePlanParams) error
 	UpdatePolicy(ctx context.Context, arg UpdatePolicyParams) error
 	UpdateReceipt(ctx context.Context, arg UpdateReceiptParams) error
 	UpdateUser(ctx context.Context, arg UpdateUserParams) (UpdateUserRow, error)
