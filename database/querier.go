@@ -40,7 +40,6 @@ type Querier interface {
 	DeleteReceipt(ctx context.Context, arg DeleteReceiptParams) (uuid.UUID, error)
 	DeleteUser(ctx context.Context, id uuid.UUID) error
 	ExpireUserSubscriptions(ctx context.Context) error
-	ExpireUsersPremium(ctx context.Context) error
 	GetActiveUserSubscription(ctx context.Context, userID uuid.UUID) (UserSubscription, error)
 	GetAllUsers(ctx context.Context) ([]GetAllUsersRow, error)
 	GetArchivedReceipts(ctx context.Context, arg GetArchivedReceiptsParams) ([]ReceiptWithItem, error)

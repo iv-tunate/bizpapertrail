@@ -19,10 +19,10 @@ func registerRoutes(e *echo.Echo, h *handlers.Handler) {
 
 	e.Use(middlewares.RecoverMiddleware)
 	e.GET("/health", h.CheckServerStatus)
-	e.GET("public/invoice/:id", h.GetInvoiceByIdPublic)
+	e.GET("/public/invoice/:id", h.GetInvoiceByIdPublic)
+	e.GET("/subscription-plans", h.GetPlans)
 
 	api := e.Group("/api")
-
 	public := api.Group("/account")
 	public.POST("/register", h.RegisterUser)
 	public.PUT("/verify", h.VerifyUser)

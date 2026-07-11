@@ -13,7 +13,7 @@ import (
 )
 
 const addPlan = `-- name: AddPlan :exec
-INSERT INTO subscription_plans (plan_name, duration_months, price, variant_id) 
+INSERT INTO subscription_plans (plan_name, duration_months, price, price_id) 
 VALUES ($1, $2, $3, $4)
 `
 
@@ -21,7 +21,7 @@ type AddPlanParams struct {
 	PlanName       string         `json:"plan_name"`
 	DurationMonths int32          `json:"duration_months"`
 	Price          pgtype.Numeric `json:"price"`
-	VariantID      string         `json:"variant_id"`
+	PriceID        string         `json:"price_id"`
 }
 
 func (q *Queries) AddPlan(ctx context.Context, arg AddPlanParams) error {
@@ -29,7 +29,7 @@ func (q *Queries) AddPlan(ctx context.Context, arg AddPlanParams) error {
 		arg.PlanName,
 		arg.DurationMonths,
 		arg.Price,
-		arg.VariantID,
+		arg.PriceID,
 	)
 	return err
 }
@@ -38,7 +38,7 @@ type AddPlansParams struct {
 	PlanName       string         `json:"plan_name"`
 	DurationMonths int32          `json:"duration_months"`
 	Price          pgtype.Numeric `json:"price"`
-	VariantID      string         `json:"variant_id"`
+	PriceID        string         `json:"price_id"`
 }
 
 const deletePlan = `-- name: DeletePlan :exec
@@ -52,7 +52,7 @@ func (q *Queries) DeletePlan(ctx context.Context, id uuid.UUID) error {
 }
 
 const getPlan = `-- name: GetPlan :one
-SELECT id, plan_name, duration_months, price, variant_id, created_at, updated_at
+SELECT id, plan_name, duration_months, price, price_id, created_at, updated_at
 FROM subscription_plans
 WHERE id = $1
 `
@@ -65,7 +65,7 @@ func (q *Queries) GetPlan(ctx context.Context, id uuid.UUID) (SubscriptionPlan, 
 		&i.PlanName,
 		&i.DurationMonths,
 		&i.Price,
-		&i.VariantID,
+		&i.PriceID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -73,7 +73,7 @@ func (q *Queries) GetPlan(ctx context.Context, id uuid.UUID) (SubscriptionPlan, 
 }
 
 const getPlans = `-- name: GetPlans :many
-SELECT id, plan_name, duration_months, price, variant_id, created_at, updated_at
+SELECT id, plan_name, duration_months, price, price_id, created_at, updated_at
 FROM subscription_plans
 ORDER BY price ASC
 `
@@ -92,7 +92,7 @@ func (q *Queries) GetPlans(ctx context.Context) ([]SubscriptionPlan, error) {
 			&i.PlanName,
 			&i.DurationMonths,
 			&i.Price,
-			&i.VariantID,
+			&i.PriceID,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
@@ -111,7 +111,7 @@ UPDATE subscription_plans
 SET plan_name = COALESCE($1, plan_name),
 duration_months = COALESCE($2, duration_months),
 price = COALESCE($3, price),
-variant_id = COALESCE($4, variant_id),
+price_id = COALESCE($4, price_id),
 updated_at = now()
 WHERE id = $5
 `
@@ -120,7 +120,7 @@ type UpdatePlanParams struct {
 	PlanName       string         `json:"plan_name"`
 	DurationMonths int32          `json:"duration_months"`
 	Price          pgtype.Numeric `json:"price"`
-	VariantID      string         `json:"variant_id"`
+	PriceID        string         `json:"price_id"`
 	ID             uuid.UUID      `json:"id"`
 }
 
@@ -129,7 +129,7 @@ func (q *Queries) UpdatePlan(ctx context.Context, arg UpdatePlanParams) error {
 		arg.PlanName,
 		arg.DurationMonths,
 		arg.Price,
-		arg.VariantID,
+		arg.PriceID,
 		arg.ID,
 	)
 	return err

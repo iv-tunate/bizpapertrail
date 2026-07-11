@@ -51,26 +51,21 @@ func (q *Queries) CreateUserSubscription(ctx context.Context, arg CreateUserSubs
 }
 
 const expireUserSubscriptions = `-- name: ExpireUserSubscriptions :exec
-UPDATE user_subscriptions 
-SET status = 'expired', updated_at = NOW()
-WHERE period_end <= NOW() AND status = 'active'
+WITH expired_subs AS(
+    UPDATE user_subscriptions
+    SET status = 'expired', updated_at = NOW()
+    WHERE period_end <= NOW() AND status NOT IN ('expired', 'cancelled')
+    RETURNING user_id
+)
+
+UPDATE users SET premium = false
+WHERE id IN (
+    SELECT user_id FROM expired_subs
+)
 `
 
 func (q *Queries) ExpireUserSubscriptions(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, expireUserSubscriptions)
-	return err
-}
-
-const expireUsersPremium = `-- name: ExpireUsersPremium :exec
-UPDATE users SET premium = false
-WHERE id IN (
-    SELECT user_id FROM user_subscriptions
-    WHERE period_end <= NOW() AND status = 'active'
-)
-`
-
-func (q *Queries) ExpireUsersPremium(ctx context.Context) error {
-	_, err := q.db.Exec(ctx, expireUsersPremium)
 	return err
 }
 

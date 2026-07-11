@@ -70,7 +70,7 @@ func (r iteratorForAddPlans) Values() ([]interface{}, error) {
 		r.rows[0].PlanName,
 		r.rows[0].DurationMonths,
 		r.rows[0].Price,
-		r.rows[0].VariantID,
+		r.rows[0].PriceID,
 	}, nil
 }
 
@@ -79,7 +79,7 @@ func (r iteratorForAddPlans) Err() error {
 }
 
 func (q *Queries) AddPlans(ctx context.Context, arg []AddPlansParams) (int64, error) {
-	return q.db.CopyFrom(ctx, []string{"subscription_plans"}, []string{"plan_name", "duration_months", "price", "variant_id"}, &iteratorForAddPlans{rows: arg})
+	return q.db.CopyFrom(ctx, []string{"subscription_plans"}, []string{"plan_name", "duration_months", "price", "price_id"}, &iteratorForAddPlans{rows: arg})
 }
 
 // iteratorForAddPolicies implements pgx.CopyFromSource.

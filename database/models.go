@@ -106,7 +106,7 @@ type SubscriptionPlan struct {
 	PlanName       string             `json:"plan_name"`
 	DurationMonths int32              `json:"duration_months"`
 	Price          pgtype.Numeric     `json:"price"`
-	VariantID      string             `json:"variant_id"`
+	PriceID        string             `json:"price_id"`
 	CreatedAt      pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
 }

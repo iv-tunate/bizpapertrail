@@ -36,8 +36,8 @@ func main() {
 	if db_url == "" {
 		log.Fatal("[FATAL ERROR] Database url env variable not set")
 	}
-
-	conn_pool, err := pgxpool.New(context.Background(), db_url)
+	ctx := context.Background()
+	conn_pool, err := pgxpool.New(ctx, db_url)
 
 	if err != nil {
 		log.Fatalf("[FATAL ERROR] Failure to open database connection... ERROR DETAILS: %v", err)
@@ -54,7 +54,7 @@ func main() {
 
 	h := handlers.NEW(db_queries, conn_pool, logger, appMailer)
 
-	bgworker.StartBackgroundJob(h)
+	bgworker.StartBackgroundJob(h, ctx)
 
 	e := echo.New()
 	server := &http.Server{
@@ -76,7 +76,7 @@ func main() {
 		<-shutdown
 		log.Println("Shutdown signal received")
 
-		ctx, cancel := context.WithTimeout(context.Background(), 7*time.Second)
+		ctx, cancel := context.WithTimeout(ctx, 7*time.Second)
 		defer cancel()
 
 		if err = server.Shutdown(ctx); err != nil {
@@ -84,7 +84,7 @@ func main() {
 		}
 	}()
 	log.Printf("starting up bizpapertrail server on PORT:%v \n\n", port)
-	slog.InfoContext(context.Background(), "bizpapertrail running", "Environment", env)
+	slog.InfoContext(ctx, "bizpapertrail running", "Environment", env)
 	if err = server.ListenAndServe(); err != http.ErrServerClosed {
 		log.Fatalf("[FATAL ERROR] :Server crashed%v", err)
 	}

@@ -9,21 +9,23 @@ import (
 	"github.com/iv-tunate/bizpapertrail/internal/utils/mailer"
 )
 
-func StartBackgroundJob(h *handlers.Handler) {
+func StartBackgroundJob(h *handlers.Handler, ctx context.Context) {
     go func() {
         ticker := time.NewTicker(168 * time.Hour)
         defer ticker.Stop()
 
         cleanupJob := func() {
-            ctx := context.Background()
-            tx, err := h.Pool.Begin(ctx)
+            dbCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+            defer cancel()
+
+            tx, err := h.Pool.Begin(dbCtx)
             if err != nil {
                 h.Logger.ErrorContext(ctx, "Background worker: failed to start transaction: %v", "err", err)
             }
 
             qtx := h.DB.WithTx(tx)
 
-            err = qtx.ArchiveOldInvoicesBG(ctx)
+            err = qtx.ArchiveOldInvoicesBG(dbCtx)
             if err != nil {
                 statusCode, msg := utils.ParseDbError(err)
                 h.Logger.ErrorContext(ctx, "An error occured:", "Details", map[string]any{
@@ -33,7 +35,7 @@ func StartBackgroundJob(h *handlers.Handler) {
                 })
             }
 
-            err = qtx.DeleteOldReceipts(ctx)
+            err = qtx.DeleteOldReceipts(dbCtx)
             if err != nil {
                 statusCode, msg := utils.ParseDbError(err)
                 h.Logger.ErrorContext(ctx, "An error occured:", "Details", map[string]any{
@@ -43,7 +45,7 @@ func StartBackgroundJob(h *handlers.Handler) {
                 })
             }
 
-            err = qtx.DeleteOldInvoicesBG(ctx)
+            err = qtx.DeleteOldInvoicesBG(dbCtx)
             if err != nil {
                 statusCode, msg := utils.ParseDbError(err)
                 h.Logger.ErrorContext(ctx, "An error occured:", "Details", map[string]any{
@@ -76,9 +78,10 @@ func StartBackgroundJob(h *handlers.Handler) {
         defer ticker.Stop()
 
         runReminderJob := func() {
-            ctx := context.Background()
             
-            invoice, err := h.DB.GetDueInvoicesLink(ctx)
+            dbCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+            defer cancel()
+            invoice, err := h.DB.GetDueInvoicesLink(dbCtx)
             if err != nil {
                 statusCode, msg := utils.ParseDbError(err)
                 h.Logger.ErrorContext(ctx, "An error occured while fetching links to due invoices", "Details", map[string]any{
@@ -112,7 +115,7 @@ func StartBackgroundJob(h *handlers.Handler) {
                 }
             }
 
-            invoices, err := h.DB.GetInvoiceLinksDueOneDay(ctx)
+            invoices, err := h.DB.GetInvoiceLinksDueOneDay(dbCtx)
             if err != nil {
                 statusCode, msg := utils.ParseDbError(err)
                 h.Logger.ErrorContext(ctx, "An error occured while fetching links to invoice due in one day", "Details", map[string]any{
@@ -147,11 +150,42 @@ func StartBackgroundJob(h *handlers.Handler) {
             }
         }
 
-        h.Logger.InfoContext(context.Background(), "Running initial daily invoice check on startup...")
+        h.Logger.InfoContext(ctx, "Running initial daily invoice check on startup...")
         runReminderJob()
         for range ticker.C {
-            h.Logger.InfoContext(context.Background(), "Running scheduled daily invoice check...")
+            h.Logger.InfoContext(ctx, "Running scheduled daily invoice check...")
             runReminderJob()
+        }
+    }()
+
+    go func(){
+        ticker := time.NewTicker(24 * time.Hour)
+        defer ticker.Stop()
+
+        dbCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+        defer cancel()
+        runSubCleanUpJob := func(){
+
+            err := h.DB.ExpireUserSubscriptions(dbCtx)
+            if err != nil {
+                statusCode, msg := utils.ParseDbError(err)
+                h.Logger.ErrorContext(ctx, "An error occured:", "Details", map[string]any{
+                    "db_error":    msg, 
+                    "ERROR": err,
+                    "Location":    "ExpireUserSubscriptions",
+                    "Status Code": statusCode,
+                })
+            }
+            
+            h.Logger.InfoContext(ctx, "Subscription cleanup completed successfully")
+        }
+
+        h.Logger.InfoContext(ctx, "Running daily subscription cleanup...")
+        runSubCleanUpJob()
+
+        for range ticker.C{
+            h.Logger.InfoContext(ctx, "Running daily subscription cleanup...")
+            runSubCleanUpJob()
         }
     }()
 }
