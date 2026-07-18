@@ -72,6 +72,10 @@ func registerRoutes(e *echo.Echo, h *handlers.Handler) {
 	receipt.PUT("/archive/:id", h.ArchiveReceipt)
 	receipt.PUT("/unarchive/:id", h.UnArchiveReceipt)
 
+	subscription := protected.Group("/subscription")
+	subscription.POST("/initiate", h.InitiateSubscriptionOnPaystack)
+	
+	
 	admin := protected.Group("/admin")
 	admin.Use(middlewares.AdminMiddleWare)
 	admin.POST("", h.RegisterAdmin)

@@ -27,8 +27,6 @@ WITH expired_subs AS(
     WHERE period_end <= NOW() AND status NOT IN ('expired', 'cancelled')
     RETURNING user_id
 )
-
--- name: ExpireUsersPremium :exec
 UPDATE users SET premium = false
 WHERE id IN (
     SELECT user_id FROM expired_subs

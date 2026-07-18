@@ -33,7 +33,7 @@ func (h *Handler) RegisterAdmin(c echo.Context) error {
 	var params RegisterParam
 	ctx := c.Request().Context()
 
-	if err := c.Bind(&params); err != nil {
+	if err := BindAndValidate(c, &params); err != nil {
 		h.Logger.ErrorContext(ctx, "bind failed", "error", err, "Handler:", "Adminr")
 		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid json body param", http.StatusBadRequest)
 	}
@@ -147,7 +147,7 @@ func (h *Handler) RegisterUser(c echo.Context) error {
 	var params RegisterParam
 	ctx := c.Request().Context()
 
-	if err := c.Bind(&params); err != nil {
+	if err := BindAndValidate(c, &params); err != nil {
 		h.Logger.ErrorContext(ctx, "bind failed", "error", err, "Handler:", "RegisterUser")
 		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid json body param", http.StatusBadRequest)
 	}

@@ -343,6 +343,17 @@ func (q *Queries) GetUserDetailsViaEmail(ctx context.Context, email string) (Get
 	return i, err
 }
 
+const getUserEmail = `-- name: GetUserEmail :one
+SELECT email from users WHERE id = $1
+`
+
+func (q *Queries) GetUserEmail(ctx context.Context, id uuid.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, getUserEmail, id)
+	var email string
+	err := row.Scan(&email)
+	return email, err
+}
+
 const getUserLoginDetails = `-- name: GetUserLoginDetails :one
 SELECT id, email, name, password, last_login_device, is_admin, verified, blacklisted, premium
 FROM users WHERE email = $1

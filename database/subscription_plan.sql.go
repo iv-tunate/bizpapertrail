@@ -52,7 +52,7 @@ func (q *Queries) DeletePlan(ctx context.Context, id uuid.UUID) error {
 }
 
 const getPlan = `-- name: GetPlan :one
-SELECT id, plan_name, duration_months, price, price_id, created_at, updated_at
+SELECT id, plan_name, duration_months, price, price_id, created_at, updated_at, plan_code
 FROM subscription_plans
 WHERE id = $1
 `
@@ -68,12 +68,35 @@ func (q *Queries) GetPlan(ctx context.Context, id uuid.UUID) (SubscriptionPlan, 
 		&i.PriceID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PlanCode,
+	)
+	return i, err
+}
+
+const getPlanByCode = `-- name: GetPlanByCode :one
+SELECT id, plan_name, duration_months, price, price_id, created_at, updated_at, plan_code
+FROM subscription_plans
+WHERE plan_code = $1
+`
+
+func (q *Queries) GetPlanByCode(ctx context.Context, planCode string) (SubscriptionPlan, error) {
+	row := q.db.QueryRow(ctx, getPlanByCode, planCode)
+	var i SubscriptionPlan
+	err := row.Scan(
+		&i.ID,
+		&i.PlanName,
+		&i.DurationMonths,
+		&i.Price,
+		&i.PriceID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.PlanCode,
 	)
 	return i, err
 }
 
 const getPlans = `-- name: GetPlans :many
-SELECT id, plan_name, duration_months, price, price_id, created_at, updated_at
+SELECT id, plan_name, duration_months, price, price_id, created_at, updated_at, plan_code
 FROM subscription_plans
 ORDER BY price ASC
 `
@@ -95,6 +118,7 @@ func (q *Queries) GetPlans(ctx context.Context) ([]SubscriptionPlan, error) {
 			&i.PriceID,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.PlanCode,
 		); err != nil {
 			return nil, err
 		}

@@ -15,6 +15,7 @@ import (
 	bgworker "github.com/iv-tunate/bizpapertrail/internal/bg_worker"
 	"github.com/iv-tunate/bizpapertrail/internal/cache"
 	"github.com/iv-tunate/bizpapertrail/internal/utils/mailer"
+	"github.com/iv-tunate/bizpapertrail/internal/utils/subscription"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/joho/godotenv"
 	"github.com/labstack/echo"
@@ -48,11 +49,15 @@ func main() {
 
 	appMailer, err := mailer.NewMailer()
 	if err != nil {
-		logger.Error("Failed to initialize mailer configuration", "error", err)
-		os.Exit(1)
+   		log.Fatalf("[FATAL] Failed to initialize mailer configuration: %v", err)
 	}
 
-	h := handlers.NEW(db_queries, conn_pool, logger, appMailer)
+	subscriptionService, err := subscription.NewPaystackService()
+	if err != nil {
+    	log.Fatalf("[FATAL] Failed to initialize mailer configuration: %v", err)
+	}
+
+	h := handlers.NEW(db_queries, conn_pool, logger, appMailer, subscriptionService)
 
 	bgworker.StartBackgroundJob(h, ctx)
 

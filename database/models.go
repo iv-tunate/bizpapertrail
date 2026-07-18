@@ -109,6 +109,7 @@ type SubscriptionPlan struct {
 	PriceID        string             `json:"price_id"`
 	CreatedAt      pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
+	PlanCode       string             `json:"plan_code"`
 }
 
 type UserPolicy struct {

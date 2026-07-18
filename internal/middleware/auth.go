@@ -59,7 +59,7 @@ func AdminMiddleWare(next echo.HandlerFunc) echo.HandlerFunc{
 	return  func(c echo.Context) error{
 		role, ok := c.Get(utils.UserRoleKey).(string)
 		if !ok || role != "Admin"{
-				slog.InfoContext(c.Request().Context(), "Forbidden ttempt to access admin resource by non admin user")
+			slog.InfoContext(c.Request().Context(), "Forbidden attempt to access admin resource by non admin user")
 			return utils.ErrorResponse(c, http.StatusForbidden, "Forbidden Access", http.StatusText(http.StatusForbidden))
 		}
 		return  next(c)
