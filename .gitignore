@@ -3,3 +3,4 @@ bizpapertrail.exe
 .env
 vendor
 setup.md
+.env.prod

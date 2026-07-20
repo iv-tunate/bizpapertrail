@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 
@@ -11,11 +12,12 @@ import (
 )
 
 func (h *Handler) PaystackSubscriptionWebhookHandler(c echo.Context) error{
+	fmt.Println("Paystack Webhook hit successfully!!!!!!!!!!!1")
 	handler := "PaystackSubscriptionWebhookHandler"
 	ctx := c.Request().Context()
 
 	signature := c.Request().Header.Get("x-paystack-signature")
-	if signature == ""{
+	if signature == " " {
 		h.Logger.ErrorContext(ctx, "Empty paystack header signature", "Details", map[string]any{
 			"handler": handler,
 			"ip": c.RealIP(),

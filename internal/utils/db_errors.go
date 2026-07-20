@@ -31,5 +31,5 @@ func ParseDbError(err error) (int, string) {
 		}
 	}
 
-	return http.StatusInternalServerError, "An unexpected database error occurred."
+	return http.StatusInternalServerError, "An unexpected error occurred."
 }

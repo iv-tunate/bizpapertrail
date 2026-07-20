@@ -32,6 +32,9 @@ func registerRoutes(e *echo.Echo, h *handlers.Handler) {
 	public.GET("/policies", h.GetAllPolicies)
 	public.GET("/policy/:id", h.GetPolicyById)
 
+	wehooks := api.Group("/webhooks")
+	wehooks.POST("/paystack", h.PaystackSubscriptionWebhookHandler)
+
 	protected := api.Group("")
 	protected.Use(middlewares.JWTMiddleware)
 
@@ -40,7 +43,6 @@ func registerRoutes(e *echo.Echo, h *handlers.Handler) {
 	auth.POST("/logout", h.Logout)
 
 	user := protected.Group("/user")
-	user.GET("/:id", h.GetUserDetails)
 	user.POST("/policies/:id", h.AddUserPolicies)
 	user.GET("/policies/:id", h.GetUserPolicies)
 	user.PUT("/policies/:id", h.RemovePolicy)
@@ -49,6 +51,9 @@ func registerRoutes(e *echo.Echo, h *handlers.Handler) {
 	user.PUT("/logo", h.AddLogoUrl)
 	user.DELETE("/logo", h.RemoveLogoUrl)
 	user.GET("/logo", h.GetLogoUrl)
+	user.GET("/payment-details", h.GetUserPaymentDetails)
+	user.GET("/payment-detail/:id", h.GetPaymentDetailsById)
+	user.GET("/:id", h.GetUserDetails)
 
 	invoice := protected.Group("/invoice")
 	invoice.POST("", h.CreateInvoice)
@@ -75,6 +80,7 @@ func registerRoutes(e *echo.Echo, h *handlers.Handler) {
 	subscription := protected.Group("/subscription")
 	subscription.POST("/initiate", h.InitiateSubscriptionOnPaystack)
 	
+
 	
 	admin := protected.Group("/admin")
 	admin.Use(middlewares.AdminMiddleWare)

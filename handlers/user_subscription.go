@@ -1,8 +1,12 @@
 package handlers
 
 import (
-	"github.com/google/uuid"
+	"fmt"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/iv-tunate/bizpapertrail/database"
 	"github.com/iv-tunate/bizpapertrail/internal/utils"
 	"github.com/iv-tunate/bizpapertrail/internal/utils/subscription"
 	"github.com/labstack/echo"
@@ -21,6 +25,19 @@ func (h Handler) InitiateSubscriptionOnPaystack(c echo.Context) error{
 		return utils.ErrorResponse(c, 400, "Empty or invalid plan_code param", nil)
 	}
 
+	type jsonBody struct{
+		Price float64 	`json:"price" validate:"required"`
+	}
+
+	var body jsonBody
+	if err := c.Bind(&body); err != nil{
+		h.Logger.ErrorContext(ctx, "Failed to bind request body", "Details", map[string]any{
+			"Location": handler,
+			"error": err,
+		})
+		return utils.ErrorResponse(c, 400, "Invalid request body", nil)
+	}
+
 	userId, err := uuid.Parse(c.Get(utils.UserIdKey).(string))
 	if err != nil{
 		h.Logger.InfoContext(ctx, "Empty or invalid user id param", "Details", map[string]any{
@@ -32,25 +49,31 @@ func (h Handler) InitiateSubscriptionOnPaystack(c echo.Context) error{
 
 	email, err := h.DB.GetUserEmail(ctx, userId)
 	if err != nil{
+		statusCode, msg := utils.ParseDbError(err)
 		h.Logger.ErrorContext(ctx, "Failed to get user email", "Details", map[string]any{
 			"Location": handler,
 			"error": err,
+			"msg": msg,
 		})
-		return utils.ErrorResponse(c, 500, "An error occured while fetching user email", nil)
+		return utils.ErrorResponse(c, statusCode, msg, nil)
 	}
 
 	plan, err := h.DB.GetPlanByCode(ctx, planCode)
+	statusCode, msg := utils.ParseDbError(err)
 	if err != nil{
 		h.Logger.ErrorContext(ctx, "Failed to get plan by plancode", "Details", map[string]any{
 			"Location": handler,
 			"error": err,
+			"plan_code": planCode,
+			"msg": msg,
 		})
-		return utils.ErrorResponse(c, 500, "An error occured while fetching the plan", nil)
+		return utils.ErrorResponse(c, statusCode, msg, nil)
 	}
 
 	payload := &subscription.PaystackInitializationRequest{
 		Email: email,
 		PlanCode: planCode,
+		Amount: int64(body.Price * 100),
 		Metadata: map[string]any{
 			"user_id": userId,
 			"plan_id": plan.ID,
@@ -66,7 +89,31 @@ func (h Handler) InitiateSubscriptionOnPaystack(c echo.Context) error{
 			"Location": handler,
 			"error": err,
 		})
-		return utils.ErrorResponse(c, 500, "An error occured while initializing paystack subscription", nil)
+		return utils.ErrorResponse(c, 500, "An error occured", nil)
+	}
+
+	var amount pgtype.Numeric
+	if err := amount.Scan(fmt.Sprintf("%.2f", body.Price)); err != nil {
+		h.Logger.ErrorContext(ctx, "Failed to scan amount to pgtype.Numeric", "Details", map[string]any{
+			"Location": handler,
+			"error":    err,
+		})
+		return utils.ErrorResponse(c, 400, "Invalid price format", nil)
+	}
+	err = h.DB.AddPaymentDetail(ctx, database.AddPaymentDetailParams{
+		UserID: userId,
+		AmountPaid: amount,
+		Currency: "NGN",
+		PaymentStatus: "pending",
+		ProviderOrderID: res.Data.Reference,
+		Provider: "PAYSTACK",
+	})
+	if err != nil{
+		h.Logger.ErrorContext(ctx, "Failed to add payment detail", "Details", map[string]any{
+			"Location": handler,
+			"error": err,
+		})
+		return utils.ErrorResponse(c, 500, "An error occured", nil)
 	}
 
 	h.Logger.InfoContext(ctx, "Successfully initialized paystack subscription", "Details", map[string]any{

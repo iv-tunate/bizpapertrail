@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"os"
 	"time"
@@ -26,6 +27,7 @@ type PaystackSubscriptionPayload struct{
 type PaystackInitializationRequest struct {
 	Email        string `json:"email"`
 	PlanCode   string `json:"plan"`
+	Amount       int64    `json:"amount"`
 	Metadata   map[string]any `json:"metadata,omitempty"`
 }
 
@@ -69,11 +71,21 @@ func(p *PaystackService)IntializePaystackSubscription(ctx context.Context, paylo
 
 	body, err := json.Marshal(payload)
 	if err != nil {
+		slog.Error("Failed to marshal subscription payload", "Error Details", map[string]any{
+			"Error":   err,
+			"Context": ctx,
+			"Handler": "IntializePaystackSubscription",
+		})
 		return PaystackInitializationResponse{}, fmt.Errorf("failed to marshal subscription payload: %v", err)
 	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewBuffer(body))
 	if err != nil{
+		slog.Error("An error occured while creating a request with the client", "Error Details", map[string]any{
+			"Error":   err,
+			"Context": ctx,
+			"Handler": "IntializePaystackSubscription",
+		})
 		return PaystackInitializationResponse{}, fmt.Errorf("failed to create subscription initialization request: %v", err)
 	}
 	req.Header.Set("Authorization", p.apiSecretKey)
@@ -81,20 +93,43 @@ func(p *PaystackService)IntializePaystackSubscription(ctx context.Context, paylo
 
 	resp, err := p.client.Do(req)
 	if err != nil{
+		slog.Error("An error occured while sending a request with the client", "Error Details", map[string]any{
+			"Error":   err,
+			"Context": ctx,
+			"Handler": "IntializePaystackSubscription",
+		})
 		return PaystackInitializationResponse{}, fmt.Errorf("failed to send subscription initialization request: %v", err)
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
+		slog.Error("Http status code is not 200", "Error Details", map[string]any{
+			"Error":   resp.Status,
+			"Context": ctx,
+			"ResponseBody": resp.Body,
+			"Handler": "IntializePaystackSubscription",
+		})
 		return PaystackInitializationResponse{}, fmt.Errorf("failed to initialize subscription: %s", resp.Status)
 	}
 
 	var initResp PaystackInitializationResponse
 	if err := json.NewDecoder(resp.Body).Decode(&initResp); err != nil{
+		slog.Error("Failed to decode subscription initialization response", "Error Details", map[string]any{
+			"Error":   err,
+			"Context": ctx,
+			"ResponseBody": resp.Body,
+			"Handler": "IntializePaystackSubscription",
+		})
 		return PaystackInitializationResponse{}, fmt.Errorf("failed to decode subscription initialization response: %v", err)
 	}
 
 	if !initResp.Status {
+		slog.Error("Subscription initialization failed", "Error Details", map[string]any{
+			"Error":   initResp.Message,
+			"Context": ctx,
+			"ResponseBody": resp.Body,
+			"Handler": "IntializePaystackSubscription",
+		})
 		return PaystackInitializationResponse{}, fmt.Errorf("subscription initialization failed: %s", initResp.Message)
 	}
 	return initResp, nil
@@ -110,11 +145,21 @@ func (p *PaystackService)SuscribeToProPlanViaPaystack(ctx context.Context, suscr
 
 	body, err := json.Marshal(payload)
 	if err != nil {
+		slog.Error("Failed to marshal subscription payload", "Error Details", map[string]any{
+			"Error":   err,
+			"Context": ctx,
+			"Handler": "SuscribeToProPlanViaPaystack",
+		})
 		return fmt.Errorf("failed to marshal subscription payload: %v", err)
 	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewBuffer(body))
 	if err != nil {
+		slog.Error("Failed to create subscription request", "Error Details", map[string]any{
+			"Error":   err,
+			"Context": ctx,
+			"Handler": "SuscribeToProPlanViaPaystack",
+		})
 		return fmt.Errorf("failed to create subscription request: %v", err)
 	}
 

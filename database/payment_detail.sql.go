@@ -13,10 +13,21 @@ import (
 )
 
 const addPaymentDetail = `-- name: AddPaymentDetail :exec
-INSERT INTO payment_details(user_id, amount_paid, currency, payment_status, subscription_id, provider_order_id)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO payment_details (
+    user_id, 
+    amount_paid, 
+    currency, 
+    payment_status, 
+    subscription_id, 
+    provider_order_id, 
+    provider
+)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 ON CONFLICT (provider_order_id)
-DO UPDATE SET payment_status = EXCLUDED.payment_status, updated_at = NOW()
+DO UPDATE SET 
+    payment_status = EXCLUDED.payment_status,
+    subscription_id = COALESCE(EXCLUDED.subscription_id, payment_details.subscription_id),
+    updated_at = NOW()
 `
 
 type AddPaymentDetailParams struct {
@@ -26,6 +37,7 @@ type AddPaymentDetailParams struct {
 	PaymentStatus   string         `json:"payment_status"`
 	SubscriptionID  pgtype.UUID    `json:"subscription_id"`
 	ProviderOrderID string         `json:"provider_order_id"`
+	Provider        string         `json:"provider"`
 }
 
 func (q *Queries) AddPaymentDetail(ctx context.Context, arg AddPaymentDetailParams) error {
@@ -36,12 +48,13 @@ func (q *Queries) AddPaymentDetail(ctx context.Context, arg AddPaymentDetailPara
 		arg.PaymentStatus,
 		arg.SubscriptionID,
 		arg.ProviderOrderID,
+		arg.Provider,
 	)
 	return err
 }
 
 const getPaymentDetail = `-- name: GetPaymentDetail :one
-SELECT id, user_id, amount_paid, currency, payment_status, subscription_id, provider_order_id, created_at, updated_at FROM payment_details
+SELECT id, user_id, amount_paid, currency, payment_status, subscription_id, provider_order_id, created_at, updated_at, provider FROM payment_details
 WHERE id = $1
 `
 
@@ -58,14 +71,16 @@ func (q *Queries) GetPaymentDetail(ctx context.Context, id uuid.UUID) (PaymentDe
 		&i.ProviderOrderID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Provider,
 	)
 	return i, err
 }
 
 const getPaymentDetailsByUserId = `-- name: GetPaymentDetailsByUserId :many
-SELECT id, user_id, amount_paid, currency, payment_status, subscription_id, provider_order_id, created_at, updated_at FROM payment_details
+SELECT id, user_id, amount_paid, currency, payment_status, subscription_id, provider_order_id, created_at, updated_at, provider FROM payment_details
 WHERE user_id = $1 AND created_at < $2 
 ORDER BY created_at DESC
+LIMIT 30
 `
 
 type GetPaymentDetailsByUserIdParams struct {
@@ -92,6 +107,7 @@ func (q *Queries) GetPaymentDetailsByUserId(ctx context.Context, arg GetPaymentD
 			&i.ProviderOrderID,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Provider,
 		); err != nil {
 			return nil, err
 		}
