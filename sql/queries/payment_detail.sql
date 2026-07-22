@@ -11,7 +11,7 @@ INSERT INTO payment_details (
 VALUES ($1, $2, $3, $4, $5, $6, $7)
 ON CONFLICT (provider_order_id)
 DO UPDATE SET 
-    payment_status = COALESCE(EXCLUDED.payment_status, payment_details.payment_details),
+    payment_status = COALESCE(EXCLUDED.payment_status, payment_details.payment_status),
     subscription_id = COALESCE(EXCLUDED.subscription_id, payment_details.subscription_id),
     updated_at = NOW();
     

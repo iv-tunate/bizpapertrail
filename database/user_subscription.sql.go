@@ -21,7 +21,11 @@ DO UPDATE
 SET
     period_end = COALESCE(EXCLUDED.period_end, user_subscriptions.period_end),
     status = COALESCE(EXCLUDED.status, user_subscriptions.status),
-    period_start = NOW(),
+    period_start = 
+    CASE
+        WHEN EXCLUDED.period_end > user_subscriptions.period_end THEN NOW()
+        ELSE user_subscriptions.period_start
+    END,
     updated_at = NOW()
 RETURNING id, user_id, plan_id, plan_name, status, period_start, period_end, provider_sub_id, provider, created_at, updated_at
 `
