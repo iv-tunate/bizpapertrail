@@ -300,6 +300,7 @@ func (h *Handler) VerifyUser(c echo.Context) error {
 	}
 
 	item = cache.StringCache.Get(cacheKey)
+	deviceCacheKey := fmt.Sprintf("PendingDevice:%s", strings.ToLower(*params.Email))
 	if item == nil {
 		h.Logger.ErrorContext(ctx, "Missing cache item", "Details",
 			map[string]any{
@@ -361,6 +362,24 @@ func (h *Handler) VerifyUser(c echo.Context) error {
 			h.Logger.ErrorContext(ctx, "[ERROR]: An error occured:", "db_error", msg, "email_attempted", *params.Email)
 			return utils.ErrorResponse(c, statusCode, msg, http.StatusText(statusCode))
 		}
+
+		deviceItem := cache.StringCache.Get(deviceCacheKey)
+        if deviceItem != nil {
+			err = qtx.UpdateLastLoginDevice(ctx, database.UpdateLastLoginDeviceParams{
+				Email:           strings.ToLower(userRow.Email),
+				LastLoginDevice: strings.ToLower(deviceItem.Value()),
+			})
+			if err != nil {
+				h.Logger.ErrorContext(ctx, "An error occured while updating last login device",
+					"Error Details", map[string]any{
+						"Handler":   "VerifyUser",
+						"Error":     err,
+						"UserEmail": userRow.Email,
+					},
+				)
+				return utils.ErrorResponse(c, http.StatusInternalServerError, "An internal Server Error occued...Please try again", "Internal Server Error")
+			}
+        }
 		userid = userRow.ID.String()
 		email = userRow.Email
 		role = utils.Tenary(userRow.IsAdmin, "Admin", "User")

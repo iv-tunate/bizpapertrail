@@ -30,7 +30,7 @@ type Querier interface {
 	CreateInvoice(ctx context.Context, arg CreateInvoiceParams) (uuid.UUID, error)
 	CreateReceipt(ctx context.Context, arg CreateReceiptParams) (uuid.UUID, error)
 	CreateUser(ctx context.Context, arg CreateUserParams) (CreateUserRow, error)
-	CreateUserSubscription(ctx context.Context, arg CreateUserSubscriptionParams) error
+	CreateUserSubscription(ctx context.Context, arg CreateUserSubscriptionParams) (UserSubscription, error)
 	DeleteInvoice(ctx context.Context, arg DeleteInvoiceParams) error
 	DeleteInvoiceItems(ctx context.Context, invoiceID uuid.UUID) error
 	DeleteOldInvoicesBG(ctx context.Context) error
@@ -39,6 +39,7 @@ type Querier interface {
 	DeletePolicy(ctx context.Context, id uuid.UUID) (Policy, error)
 	DeleteReceipt(ctx context.Context, arg DeleteReceiptParams) (uuid.UUID, error)
 	DeleteUser(ctx context.Context, id uuid.UUID) error
+	DisableUserSubscription(ctx context.Context, providerSubID string) error
 	ExpireUserSubscriptions(ctx context.Context) error
 	GetActiveUserSubscription(ctx context.Context, userID uuid.UUID) (UserSubscription, error)
 	GetAllUsers(ctx context.Context) ([]GetAllUsersRow, error)
@@ -86,6 +87,7 @@ type Querier interface {
 	UpdateReceipt(ctx context.Context, arg UpdateReceiptParams) error
 	UpdateUser(ctx context.Context, arg UpdateUserParams) (UpdateUserRow, error)
 	UpdateUserPremiumStatus(ctx context.Context, arg UpdateUserPremiumStatusParams) error
+	UpdateUserPremiumStatusViaEmail(ctx context.Context, arg UpdateUserPremiumStatusViaEmailParams) (uuid.UUID, error)
 	VerifyUserEmail(ctx context.Context, email string) (VerifyUserEmailRow, error)
 }
 

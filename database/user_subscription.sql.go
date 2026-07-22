@@ -12,17 +12,18 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const createUserSubscription = `-- name: CreateUserSubscription :exec
+const createUserSubscription = `-- name: CreateUserSubscription :one
 INSERT INTO user_subscriptions(user_id, plan_id, provider_sub_id, plan_name, provider,
-status, period_end, period_start)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+status, period_end)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 ON CONFLICT (provider_sub_id)
 DO UPDATE 
 SET
-    period_end = EXCLUDED.period_end, 
-    period_start = EXCLUDED.period_start,
-    status = EXCLUDED.status,
+    period_end = COALESCE(EXCLUDED.period_end, user_subscriptions.period_end),
+    status = COALESCE(EXCLUDED.status, user_subscriptions.status),
+    period_start = NOW(),
     updated_at = NOW()
+RETURNING id, user_id, plan_id, plan_name, status, period_start, period_end, provider_sub_id, provider, created_at, updated_at
 `
 
 type CreateUserSubscriptionParams struct {
@@ -33,11 +34,10 @@ type CreateUserSubscriptionParams struct {
 	Provider      string             `json:"provider"`
 	Status        string             `json:"status"`
 	PeriodEnd     pgtype.Timestamptz `json:"period_end"`
-	PeriodStart   pgtype.Timestamptz `json:"period_start"`
 }
 
-func (q *Queries) CreateUserSubscription(ctx context.Context, arg CreateUserSubscriptionParams) error {
-	_, err := q.db.Exec(ctx, createUserSubscription,
+func (q *Queries) CreateUserSubscription(ctx context.Context, arg CreateUserSubscriptionParams) (UserSubscription, error) {
+	row := q.db.QueryRow(ctx, createUserSubscription,
 		arg.UserID,
 		arg.PlanID,
 		arg.ProviderSubID,
@@ -45,8 +45,32 @@ func (q *Queries) CreateUserSubscription(ctx context.Context, arg CreateUserSubs
 		arg.Provider,
 		arg.Status,
 		arg.PeriodEnd,
-		arg.PeriodStart,
 	)
+	var i UserSubscription
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.PlanID,
+		&i.PlanName,
+		&i.Status,
+		&i.PeriodStart,
+		&i.PeriodEnd,
+		&i.ProviderSubID,
+		&i.Provider,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const disableUserSubscription = `-- name: DisableUserSubscription :exec
+UPDATE user_subscriptions
+SET status = 'cancelled', updated_at = NOW()
+WHERE provider_sub_id = $1
+`
+
+func (q *Queries) DisableUserSubscription(ctx context.Context, providerSubID string) error {
+	_, err := q.db.Exec(ctx, disableUserSubscription, providerSubID)
 	return err
 }
 
@@ -54,7 +78,7 @@ const expireUserSubscriptions = `-- name: ExpireUserSubscriptions :exec
 WITH expired_subs AS(
     UPDATE user_subscriptions
     SET status = 'expired', updated_at = NOW()
-    WHERE period_end <= NOW() AND status NOT IN ('expired', 'cancelled')
+    WHERE period_end <= NOW() AND status NOT IN ('expired', 'cancelled', 'inactive')
     RETURNING user_id
 )
 UPDATE users SET premium = false

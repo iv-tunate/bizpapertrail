@@ -6,22 +6,24 @@ import (
 	"io"
 	"net/http"
 
+	"github.com/google/uuid"
+	"github.com/iv-tunate/bizpapertrail/database"
 	"github.com/iv-tunate/bizpapertrail/internal/models"
 	"github.com/iv-tunate/bizpapertrail/internal/utils"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/labstack/echo"
 )
 
-func (h *Handler) PaystackSubscriptionWebhookHandler(c echo.Context) error{
-	fmt.Println("Paystack Webhook hit successfully!!!!!!!!!!!1")
+func (h *Handler) PaystackSubscriptionWebhookHandler(c echo.Context) error {
 	handler := "PaystackSubscriptionWebhookHandler"
 	ctx := c.Request().Context()
 
 	signature := c.Request().Header.Get("x-paystack-signature")
-	if signature == " " {
+	if signature == "" {
 		h.Logger.ErrorContext(ctx, "Empty paystack header signature", "Details", map[string]any{
 			"handler": handler,
-			"ip": c.RealIP(),
-			"url": c.Path(),
+			"ip":      c.RealIP(),
+			"url":     c.Path(),
 		})
 		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid Paystack header signature", nil)
 	}
@@ -29,23 +31,21 @@ func (h *Handler) PaystackSubscriptionWebhookHandler(c echo.Context) error{
 	body := c.Request().Body
 	defer body.Close()
 	rawBody, err := io.ReadAll(body)
-	if err != nil{
+	if err != nil {
 		h.Logger.ErrorContext(ctx, "Failed to read paystack request body", "Details", map[string]any{
 			"handler": handler,
-			"ip": c.RealIP(),
-			"url": c.Path(),
-			"error": err,
+			"ip":      c.RealIP(),
+			"url":     c.Path(),
+			"error":   err,
 		})
 		return utils.ErrorResponse(c, http.StatusBadRequest, "Failed to read paystack request body", nil)
 	}
 
-	ok := h.Paystack.VerifyPaystackSignature(rawBody, signature)
-
-	if !ok{
+	if ok := h.Paystack.VerifyPaystackSignature(rawBody, signature); !ok {
 		h.Logger.ErrorContext(ctx, "Invalid paystack request signature", "Details", map[string]any{
 			"handler": handler,
-			"ip": c.RealIP(),
-			"url": c.Path(),
+			"ip":      c.RealIP(),
+			"url":     c.Path(),
 		})
 		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid paystack request signature", nil)
 	}
@@ -54,16 +54,210 @@ func (h *Handler) PaystackSubscriptionWebhookHandler(c echo.Context) error{
 
 	var payload models.PaystackWebhookPayload
 	if err := json.Unmarshal(rawBody, &payload); err != nil {
-		h.Logger.ErrorContext(ctx, "Failed to unmarshal webhook payload", "error", err)
-		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid JSON data", nil)
+		h.Logger.ErrorContext(ctx, "Failed to unmarshal webhook payload", "Details", map[string]any{
+			"handler": handler,
+			"error":   err,
+		})
+		return nil
 	}
 
-	switch payload.Event{
+	tx, err := h.Pool.Begin(ctx)
+	if err != nil {
+		h.Logger.ErrorContext(ctx, "Failed to begin transaction", "Details", map[string]any{
+			"handler": handler,
+			"error":   err,
+		})
+		return nil
+	}
+	defer tx.Rollback(ctx)
+	qtx := h.DB.WithTx(tx)
+
+	switch payload.Event {
 	case "charge.success":
-		h.Logger.InfoContext(ctx, "Recieved subscription payment from paystack", "Details", map[string]any{
-			"Location": handler,
+		h.Logger.InfoContext(ctx, "Received charge success event from paystack", "Details", map[string]any{
+			"handler": handler,
 			"payload": payload,
 		})
+
+		userIDRaw, ok := payload.Data.Metadata["user_id"].(string)
+		if !ok {
+			h.Logger.ErrorContext(ctx, "Missing or invalid user_id in paystack metadata", "Details", map[string]any{
+				"handler":  handler,
+				"metadata": payload.Data.Metadata,
+			})
+			return nil
+		}
+		user_id, err := uuid.Parse(userIDRaw)
+		if err != nil {
+			h.Logger.ErrorContext(ctx, "Failed to parse user id from paystack metadata", "Details", map[string]any{
+				"handler": handler,
+				"error":   err,
+				"user_id": userIDRaw,
+			})
+			return nil
+		}
+
+		planIDRaw, ok := payload.Data.Metadata["plan_id"].(string)
+		if !ok {
+			h.Logger.ErrorContext(ctx, "Missing or invalid plan_id in paystack metadata", "Details", map[string]any{
+				"handler": handler,
+				"user_id": user_id,
+			})
+			return nil
+		}
+		var pgUUID pgtype.UUID
+		if err := pgUUID.Scan(planIDRaw); err != nil {
+			h.Logger.ErrorContext(ctx, "Failed to parse plan id from paystack metadata", "Details", map[string]any{
+				"handler": handler,
+				"error":   err,
+				"user_id": user_id,
+			})
+			return nil
+		}
+
+		planName, ok := payload.Data.Metadata["plan_name"].(string)
+		if !ok {
+			h.Logger.ErrorContext(ctx, "Missing or invalid plan_name in paystack metadata", "Details", map[string]any{
+				"handler": handler,
+				"user_id": user_id,
+			})
+			return nil
+		}
+
+		var periodEnd pgtype.Timestamptz
+		if err := periodEnd.Scan(payload.Data.NextPaymentDate); err != nil {
+			h.Logger.ErrorContext(ctx, "Failed to parse next payment date", "Details", map[string]any{
+				"handler": handler,
+				"error":   err,
+				"user_id": user_id,
+			})
+			return nil
+		}
+
+		userSubscription, err := qtx.CreateUserSubscription(ctx, database.CreateUserSubscriptionParams{
+			UserID:        user_id,
+			PlanID:        pgUUID,
+			ProviderSubID: payload.Data.SubscriptionCode,
+			Status:        "active",
+			Provider:      "PAYSTACK",
+			PlanName:      planName,
+			PeriodEnd:     periodEnd,
+		})
+		if err != nil {
+			statusCode, msg := utils.ParseDbError(err)
+			h.Logger.ErrorContext(ctx, "Failed to create user subscription", "Details", map[string]any{
+				"handler":    handler,
+				"error":      err,
+				"msg":        msg,
+				"statusCode": statusCode,
+				"user_id":    user_id,
+			})
+			return nil
+		}
+
+		var amount pgtype.Numeric
+		if err := amount.Scan(fmt.Sprintf("%.2f", float64(payload.Data.Amount)/100.0)); err != nil {
+			h.Logger.ErrorContext(ctx, "Failed to parse transaction amount", "Details", map[string]any{
+				"handler": handler,
+				"error":   err,
+				"user_id": user_id,
+			})
+			return nil
+		}
+
+		var subscriptionId pgtype.UUID
+		if err := subscriptionId.Scan(userSubscription.ID); err != nil {
+			h.Logger.ErrorContext(ctx, "Failed to parse subscription id", "Details", map[string]any{
+				"handler": handler,
+				"error":   err,
+				"user_id": user_id,
+			})
+			return nil
+		}
+
+		if err := qtx.AddPaymentDetail(ctx, database.AddPaymentDetailParams{
+			UserID:          user_id,
+			AmountPaid:      amount,
+			Currency:        payload.Data.Currency,
+			PaymentStatus:   "success",
+			ProviderOrderID: payload.Data.Reference,
+			Provider:        "PAYSTACK",
+			SubscriptionID:  subscriptionId,
+		}); 
+		err != nil {
+			statusCode, msg := utils.ParseDbError(err)
+			h.Logger.ErrorContext(ctx, "Failed to add payment detail", "Details", map[string]any{
+				"handler":    handler,
+				"error":      err,
+				"msg":        msg,
+				"statusCode": statusCode,
+				"user_id":    user_id,
+			})
+			return nil
+		}
+
+		if err := qtx.UpdateUserPremiumStatus(ctx, database.UpdateUserPremiumStatusParams{
+			ID:      user_id,
+			Premium: true,
+		}); err != nil {
+			statusCode, msg := utils.ParseDbError(err)
+			h.Logger.ErrorContext(ctx, "Failed to update user premium status", "Details", map[string]any{
+				"handler":    handler,
+				"error":      err,
+				"msg":        msg,
+				"statusCode": statusCode,
+				"user_id":    user_id,
+			})
+			return nil
+		}
+
+	case "subscription.disable":
+		h.Logger.InfoContext(ctx, "Received subscription disable event from paystack", "Details", map[string]any{
+			"handler": handler,
+			"payload": payload,
+		})
+
+		if payload.Data.SubscriptionCode == "" {
+			h.Logger.ErrorContext(ctx, "Missing subscription code in paystack disable event", "Details", map[string]any{
+				"handler": handler,
+			})
+			return nil
+		}
+
+		if err := qtx.DisableUserSubscription(ctx, payload.Data.SubscriptionCode); err != nil {
+			statusCode, msg := utils.ParseDbError(err)
+			h.Logger.ErrorContext(ctx, "Failed to disable user subscription", "Details", map[string]any{
+				"handler":           handler,
+				"error":             err,
+				"msg":               msg,
+				"statusCode":        statusCode,
+				"subscription_code": payload.Data.SubscriptionCode,
+			})
+			return nil
+		}
+
+		if _, err := qtx.UpdateUserPremiumStatusViaEmail(ctx, database.UpdateUserPremiumStatusViaEmailParams{
+			Email:   payload.Data.Customer.Email,
+			Premium: false,
+		}); err != nil {
+			statusCode, msg := utils.ParseDbError(err)
+			h.Logger.ErrorContext(ctx, "Failed to update user premium status", "Details", map[string]any{
+				"handler":    handler,
+				"error":      err,
+				"msg":        msg,
+				"statusCode": statusCode,
+				"email":    payload.Data.Customer.Email,
+			})
+			return nil
+		}
 	}
-	return  utils.SuccessResponse(c, http.StatusOK, "Paystack request signature verified successfully", nil, nil)
+
+	if err := tx.Commit(ctx); err != nil {
+		h.Logger.ErrorContext(ctx, "Failed to commit transaction", "Details", map[string]any{
+			"handler": handler,
+			"error":   err,
+		})
+	}
+
+	return nil
 }

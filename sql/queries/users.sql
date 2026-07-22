@@ -47,6 +47,11 @@ WHERE email = $1;
 UPDATE users
 SET premium = $2 WHERE id = $1;
 
+-- name: UpdateUserPremiumStatusViaEmail :one
+UPDATE users
+SET premium = $2 WHERE email = $1
+RETURNING id;
+
 -- name: UpdateAllowDeleteStatus :exec
 UPDATE users
 SET allow_delete_invoice_receipt = $2 WHERE id = $1;

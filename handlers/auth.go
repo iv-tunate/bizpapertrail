@@ -230,6 +230,10 @@ func (h *Handler) Login(c echo.Context) error {
 		}
 
 		cache.StringCache.Set(utils.LoginVerificationKey(*param.Email), token, 5*time.Minute)
+		
+		deviceCacheKey := fmt.Sprintf("PendingDevice:%s", strings.ToLower(*param.Email))
+        cache.StringCache.Set(deviceCacheKey, *param.LoginDevice, 5*time.Minute)
+		
 		h.Logger.InfoContext(ctx, "Operation Successful", "Details", map[string]any{
 			"Handler": "Login",
 			"Message": "User credentials were valid for login",
@@ -237,20 +241,6 @@ func (h *Handler) Login(c echo.Context) error {
 			"Token":   token,
 		})
 
-		err = h.DB.UpdateLastLoginDevice(ctx, database.UpdateLastLoginDeviceParams{
-			Email:           strings.ToLower(userRow.Email),
-			LastLoginDevice: strings.ToLower(*param.LoginDevice),
-		})
-		if err != nil {
-			h.Logger.ErrorContext(ctx, "An error occured while updating last login device",
-				"Error Details", map[string]any{
-					"Handler": "Login",
-					"Error":   err,
-					"Email":   userRow.Email,
-				},
-			)
-			return utils.ErrorResponse(c, http.StatusInternalServerError, "An internal Server Error occued...Please try again", "Internal Server Error")
-		}
 		return utils.SuccessResponse(c, 200, "Operation Successful", nil, nil)
 	} else {
 		err = h.DB.UpdateLastLoginDevice(ctx, database.UpdateLastLoginDeviceParams{

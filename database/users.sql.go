@@ -601,6 +601,24 @@ func (q *Queries) UpdateUserPremiumStatus(ctx context.Context, arg UpdateUserPre
 	return err
 }
 
+const updateUserPremiumStatusViaEmail = `-- name: UpdateUserPremiumStatusViaEmail :one
+UPDATE users
+SET premium = $2 WHERE email = $1
+RETURNING id
+`
+
+type UpdateUserPremiumStatusViaEmailParams struct {
+	Email   string `json:"email"`
+	Premium bool   `json:"premium"`
+}
+
+func (q *Queries) UpdateUserPremiumStatusViaEmail(ctx context.Context, arg UpdateUserPremiumStatusViaEmailParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, updateUserPremiumStatusViaEmail, arg.Email, arg.Premium)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const verifyUserEmail = `-- name: VerifyUserEmail :one
 UPDATE users 
 SET verified = TRUE
