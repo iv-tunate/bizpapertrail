@@ -70,10 +70,20 @@ func (h Handler) InitiateSubscriptionOnPaystack(c echo.Context) error{
 		return utils.ErrorResponse(c, statusCode, msg, nil)
 	}
 
+	var ngnPrice float64 = body.Price
+
+	if plan.DurationMonths == 6 {
+		ngnPrice = 27800
+	} else if plan.DurationMonths == 4 || plan.DurationMonths == 3 {
+		ngnPrice = 19500
+	} else if plan.DurationMonths == 1 {
+		ngnPrice = 4999
+	}
+
 	payload := &subscription.PaystackInitializationRequest{
 		Email: email,
 		PlanCode: planCode,
-		Amount: int64(body.Price * 100),
+		Amount: int64(ngnPrice * 100),
 		Metadata: map[string]any{
 			"user_id": userId,
 			"plan_id": plan.ID,
@@ -93,7 +103,7 @@ func (h Handler) InitiateSubscriptionOnPaystack(c echo.Context) error{
 	}
 
 	var amount pgtype.Numeric
-	if err := amount.Scan(fmt.Sprintf("%.2f", body.Price)); err != nil {
+	if err := amount.Scan(fmt.Sprintf("%.2f", ngnPrice)); err != nil {
 		h.Logger.ErrorContext(ctx, "Failed to scan amount to pgtype.Numeric", "Details", map[string]any{
 			"Location": handler,
 			"error":    err,
