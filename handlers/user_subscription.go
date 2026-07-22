@@ -16,7 +16,7 @@ func (h Handler) InitiateSubscriptionOnPaystack(c echo.Context) error{
 	ctx := c.Request().Context()
 	handler := "InitiateSubscriptionOnPaystack"
 
-	planCode := c.QueryParam("plan_code")
+	planCode := c.QueryParam("plan_code") 
 	if planCode == ""{
 		h.Logger.InfoContext(ctx, "Empty or invalid plan_code param", "Details", map[string]any{
 			"Location": handler,
