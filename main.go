@@ -54,7 +54,7 @@ func main() {
 
 	subscriptionService, err := subscription.NewPaystackService()
 	if err != nil {
-    	log.Fatalf("[FATAL] Failed to initialize mailer configuration: %v", err)
+    	log.Fatalf("[FATAL] Failed to initialize Paystack configuration: %v", err)
 	}
 
 	h := handlers.NEW(db_queries, conn_pool, logger, appMailer, subscriptionService)
