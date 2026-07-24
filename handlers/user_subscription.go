@@ -138,3 +138,57 @@ func (h Handler) InitiateSubscriptionOnPaystack(c echo.Context) error{
 
 	return utils.SuccessResponse(c, 200, "Paystack subscription initialized successfully", res.Data.AuthorizationURL, nil)
 }
+
+func (h Handler) GetUserSubscription(c echo.Context) error {
+	ctx := c.Request().Context()
+	handler := "GetUserSubscription"
+
+	userId, err := uuid.Parse(c.Get(utils.UserIdKey).(string))
+	if err != nil {
+		h.Logger.InfoContext(ctx, "Empty or invalid user id param", "Details", map[string]any{
+			"Location": handler,
+			"user_id":  userId,
+		})
+		return utils.ErrorResponse(c, 400, "Empty or invalid user id param", nil)
+	}
+
+	subscription, err := h.DB.GetUserSubscription(ctx, userId)
+	if err != nil {
+		statusCode, msg := utils.ParseDbError(err)
+		h.Logger.ErrorContext(ctx, "Failed to get user subscription", "Details", map[string]any{
+			"Location": handler,
+			"error":    err,
+			"msg":      msg,
+		})
+		return utils.ErrorResponse(c, statusCode, msg, nil)
+	}
+
+	return utils.SuccessResponse(c, 200, "User subscription retrieved successfully", subscription, nil)
+}
+
+func (h Handler) GetActiveSubscription(c echo.Context) error {
+	ctx := c.Request().Context()
+	handler := "GetActiveSubscription"
+
+	userId, err := uuid.Parse(c.Get(utils.UserIdKey).(string))
+	if err != nil {
+		h.Logger.InfoContext(ctx, "Empty or invalid user id param", "Details", map[string]any{
+			"Location": handler,
+			"user_id":  userId,
+		})
+		return utils.ErrorResponse(c, 400, "Empty or invalid user id param", nil)
+	}
+
+	subscription, err := h.DB.GetActiveUserSubscription(ctx, userId)
+	if err != nil {
+		statusCode, msg := utils.ParseDbError(err)
+		h.Logger.ErrorContext(ctx, "Failed to get active user subscription", "Details", map[string]any{
+			"Location": handler,
+			"error":    err,
+			"msg":      msg,
+		})
+		return utils.ErrorResponse(c, statusCode, msg, nil)
+	}
+
+	return utils.SuccessResponse(c, 200, "Active user subscription retrieved successfully", subscription, nil)
+}

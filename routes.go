@@ -53,6 +53,8 @@ func registerRoutes(e *echo.Echo, h *handlers.Handler) {
 	user.GET("/logo", h.GetLogoUrl)
 	user.GET("/payment-details", h.GetUserPaymentDetails)
 	user.GET("/payment-detail/:id", h.GetPaymentDetailsById)
+	user.GET("/subscription", h.GetUserSubscription)
+	user.GET("/active-subscription", h.GetActiveSubscription)
 	user.GET("/:id", h.GetUserDetails)
 
 	invoice := protected.Group("/invoice")
