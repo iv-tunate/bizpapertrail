@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/iv-tunate/bizpapertrail/database"
@@ -125,13 +127,36 @@ func (h *Handler) PaystackSubscriptionWebhookHandler(c echo.Context) error {
 		}
 
 		var periodEnd pgtype.Timestamptz
-		if err := periodEnd.Scan(payload.Data.NextPaymentDate); err != nil {
-			h.Logger.ErrorContext(ctx, "Failed to parse next payment date", "Details", map[string]any{
-				"handler": handler,
-				"error":   err,
-				"user_id": user_id,
-			})
-			return nil
+		if payload.Data.NextPaymentDate != "" {
+			if err := periodEnd.Scan(payload.Data.NextPaymentDate); err != nil {
+				h.Logger.ErrorContext(ctx, "Failed to parse next payment date", "Details", map[string]any{
+					"handler": handler,
+					"error":   err,
+					"user_id": user_id,
+				})
+				return nil
+			}
+		} else {
+			var interval int
+			if intervalStr, ok := payload.Data.Metadata["plan_interval"].(string); ok {
+				interval, _ = strconv.Atoi(intervalStr)
+			} else if intervalFloat, ok := payload.Data.Metadata["plan_interval"].(float64); ok {
+				interval = int(intervalFloat)
+			}
+			
+			if interval <= 0 {
+				h.Logger.ErrorContext(ctx, "Missing or invalid plan_interval in paystack metadata", "Details", map[string]any{
+					"handler":  handler,
+					"user_id":  user_id,
+					"metadata": payload.Data.Metadata,
+				})
+				return nil
+			}
+
+			periodEnd = pgtype.Timestamptz{
+				Time:  time.Now().AddDate(0, interval, 0),
+				Valid: true,
+			}
 		}
 
 		userSubscription, err := qtx.CreateUserSubscription(ctx, database.CreateUserSubscriptionParams{
@@ -165,14 +190,9 @@ func (h *Handler) PaystackSubscriptionWebhookHandler(c echo.Context) error {
 			return nil
 		}
 
-		var subscriptionId pgtype.UUID
-		if err := subscriptionId.Scan(userSubscription.ID); err != nil {
-			h.Logger.ErrorContext(ctx, "Failed to parse subscription id", "Details", map[string]any{
-				"handler": handler,
-				"error":   err,
-				"user_id": user_id,
-			})
-			return nil
+		subscriptionId := pgtype.UUID{
+			Bytes: userSubscription.ID,
+			Valid: true,
 		}
 
 		if err := qtx.AddPaymentDetail(ctx, database.AddPaymentDetailParams{

@@ -155,11 +155,21 @@ func (h Handler) GetUserSubscription(c echo.Context) error {
 	subscription, err := h.DB.GetUserSubscription(ctx, userId)
 	if err != nil {
 		statusCode, msg := utils.ParseDbError(err)
-		h.Logger.ErrorContext(ctx, "Failed to get user subscription", "Details", map[string]any{
-			"Location": handler,
-			"error":    err,
-			"msg":      msg,
-		})
+		
+		if statusCode == 404 {
+			msg = "No subscription found for this user"
+			h.Logger.InfoContext(ctx, "No user subscription found", "Details", map[string]any{
+				"Location": handler,
+				"user_id":  userId,
+			})
+		} else {
+			h.Logger.ErrorContext(ctx, "Failed to get user subscription", "Details", map[string]any{
+				"Location": handler,
+				"error":    err,
+				"msg":      msg,
+			})
+		}
+		
 		return utils.ErrorResponse(c, statusCode, msg, nil)
 	}
 
@@ -182,11 +192,21 @@ func (h Handler) GetActiveSubscription(c echo.Context) error {
 	subscription, err := h.DB.GetActiveUserSubscription(ctx, userId)
 	if err != nil {
 		statusCode, msg := utils.ParseDbError(err)
-		h.Logger.ErrorContext(ctx, "Failed to get active user subscription", "Details", map[string]any{
-			"Location": handler,
-			"error":    err,
-			"msg":      msg,
-		})
+		
+		if statusCode == 404 {
+			msg = "No active subscription found for this user"
+			h.Logger.InfoContext(ctx, "No active user subscription found", "Details", map[string]any{
+				"Location": handler,
+				"user_id":  userId,
+			})
+		} else {
+			h.Logger.ErrorContext(ctx, "Failed to get active user subscription", "Details", map[string]any{
+				"Location": handler,
+				"error":    err,
+				"msg":      msg,
+			})
+		}
+		
 		return utils.ErrorResponse(c, statusCode, msg, nil)
 	}
 

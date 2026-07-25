@@ -52,9 +52,8 @@ func NewPaystackService() (*PaystackService, error){
 		return nil, fmt.Errorf("failed to get paystack secret key")
 	}
 
-	secretKey := fmt.Sprintf("Bearer %s", apiKey)	
 	return  &PaystackService{
-		apiSecretKey: secretKey,
+		apiSecretKey: apiKey,
 		client: &http.Client{
 			Timeout: time.Second * 10,
 			Transport: &http.Transport{
@@ -88,7 +87,7 @@ func(p *PaystackService)IntializePaystackSubscription(ctx context.Context, paylo
 		})
 		return PaystackInitializationResponse{}, fmt.Errorf("failed to create subscription initialization request: %v", err)
 	}
-	req.Header.Set("Authorization", p.apiSecretKey)
+	req.Header.Set("Authorization", fmt.Sprintf("Bearer %s", p.apiSecretKey))
 	req.Header.Set("Content-Type", "application/json")
 
 	resp, err := p.client.Do(req)
@@ -163,7 +162,7 @@ func (p *PaystackService)SuscribeToProPlanViaPaystack(ctx context.Context, suscr
 		return fmt.Errorf("failed to create subscription request: %v", err)
 	}
 
-	req.Header.Set("Authorization", p.apiSecretKey)
+	req.Header.Set("Authorization", fmt.Sprintf("Bearer %s", p.apiSecretKey))
 	req.Header.Set("Content-Type", "application/json")
 
 	resp, err := p.client.Do(req)

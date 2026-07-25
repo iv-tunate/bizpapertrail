@@ -32,7 +32,7 @@ func registerRoutes(e *echo.Echo, h *handlers.Handler) {
 	public.GET("/policies", h.GetAllPolicies)
 	public.GET("/policy/:id", h.GetPolicyById)
 
-	wehooks := api.Group("/webhooks")
+	wehooks := e.Group("/webhooks")
 	wehooks.POST("/paystack", h.PaystackSubscriptionWebhookHandler)
 
 	protected := api.Group("")

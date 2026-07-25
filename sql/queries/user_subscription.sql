@@ -1,7 +1,7 @@
 -- name: CreateUserSubscription :one
 INSERT INTO user_subscriptions(user_id, plan_id, provider_sub_id, plan_name, provider,
-status, period_end)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+status, period_end, period_start)
+VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())
 ON CONFLICT (provider_sub_id)
 DO UPDATE 
 SET
