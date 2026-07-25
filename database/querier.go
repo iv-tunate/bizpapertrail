@@ -52,7 +52,9 @@ type Querier interface {
 	GetInvoiceLinksDueOneDay(ctx context.Context) ([]GetInvoiceLinksDueOneDayRow, error)
 	GetLogoUrl(ctx context.Context, id uuid.UUID) (string, error)
 	GetPaymentDetail(ctx context.Context, id uuid.UUID) (PaymentDetail, error)
+	GetPaymentDetailByReference(ctx context.Context, providerOrderID string) (PaymentDetail, error)
 	GetPaymentDetailsByUserId(ctx context.Context, arg GetPaymentDetailsByUserIdParams) ([]PaymentDetail, error)
+	GetPaymentDetailsByUserIdAdmin(ctx context.Context, userID uuid.UUID) ([]PaymentDetail, error)
 	GetPlan(ctx context.Context, id uuid.UUID) (SubscriptionPlan, error)
 	GetPlanByCode(ctx context.Context, planCode string) (SubscriptionPlan, error)
 	GetPlans(ctx context.Context) ([]SubscriptionPlan, error)
@@ -82,6 +84,7 @@ type Querier interface {
 	UpdateInvoiceStatus(ctx context.Context, arg UpdateInvoiceStatusParams) error
 	UpdateInvoiceWithLink(ctx context.Context, arg UpdateInvoiceWithLinkParams) error
 	UpdateLastLoginDevice(ctx context.Context, arg UpdateLastLoginDeviceParams) error
+	UpdatePaymentStatus(ctx context.Context, arg UpdatePaymentStatusParams) error
 	UpdatePlan(ctx context.Context, arg UpdatePlanParams) error
 	UpdatePolicy(ctx context.Context, arg UpdatePolicyParams) error
 	UpdateReceipt(ctx context.Context, arg UpdateReceiptParams) error

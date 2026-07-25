@@ -24,3 +24,19 @@ SELECT * FROM payment_details
 WHERE user_id = $1 AND created_at < $2 
 ORDER BY created_at DESC
 LIMIT 30;
+
+-- name: GetPaymentDetailsByUserIdAdmin :many
+SELECT * FROM payment_details
+WHERE user_id = $1
+ORDER BY created_at DESC
+LIMIT 50;
+
+-- name: GetPaymentDetailByReference :one
+SELECT * FROM payment_details
+WHERE provider_order_id = $1
+LIMIT 1;
+
+-- name: UpdatePaymentStatus :exec
+UPDATE payment_details
+SET payment_status = $2, updated_at = NOW()
+WHERE provider_order_id = $1;

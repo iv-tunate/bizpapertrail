@@ -79,3 +79,102 @@ func(h *Handler) GetPaymentDetailsById(c echo.Context) error{
 
 	return utils.SuccessResponse(c, 200, "Payment details fetched successfully", paymentDetails, nil)
 }
+
+func (h *Handler) AdminGetUserPaymentDetails(c echo.Context) error {
+	ctx := c.Request().Context()
+	handler := "AdminGetUserPaymentDetails"
+
+	userId, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid user id", nil)
+	}
+
+	payments, err := h.DB.GetPaymentDetailsByUserIdAdmin(ctx, userId)
+	if err != nil {
+		statusCode, msg := utils.ParseDbError(err)
+		h.Logger.ErrorContext(ctx, "Failed to get user payments (admin)", "Details", map[string]any{
+			"Location": handler,
+			"error": err,
+			"msg": msg,
+		})
+		return utils.ErrorResponse(c, statusCode, msg, nil)
+	}
+
+	return utils.SuccessResponse(c, 200, "User payments fetched successfully", payments, nil)
+}
+
+func (h *Handler) AdminGetUserSubscription(c echo.Context) error {
+	ctx := c.Request().Context()
+	handler := "AdminGetUserSubscription"
+
+	userId, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid user id", nil)
+	}
+
+	sub, err := h.DB.GetUserSubscription(ctx, userId)
+	if err != nil {
+		statusCode, msg := utils.ParseDbError(err)
+		if statusCode == 404 {
+			return utils.SuccessResponse(c, 200, "No subscription found", nil, nil)
+		}
+		h.Logger.ErrorContext(ctx, "Failed to get user subscription (admin)", "Details", map[string]any{
+			"Location": handler,
+			"error": err,
+			"msg": msg,
+		})
+		return utils.ErrorResponse(c, statusCode, msg, nil)
+	}
+
+	return utils.SuccessResponse(c, 200, "User subscription fetched successfully", sub, nil)
+}
+
+func (h *Handler) AdminVerifyPaystackPayment(c echo.Context) error {
+	ctx := c.Request().Context()
+	handler := "AdminVerifyPaystackPayment"
+
+	reference := c.Param("reference")
+	if reference == "" {
+		return utils.ErrorResponse(c, http.StatusBadRequest, "Payment reference is required", nil)
+	}
+
+	result, err := h.Paystack.VerifyTransaction(ctx, reference)
+	if err != nil {
+		h.Logger.ErrorContext(ctx, "Paystack verification failed", "Details", map[string]any{
+			"Location":  handler,
+			"error":     err,
+			"reference": reference,
+		})
+		return utils.ErrorResponse(c, http.StatusBadGateway, "Failed to verify payment with Paystack: "+err.Error(), nil)
+	}
+
+	if result.Data.Status != "success" {
+		h.Logger.InfoContext(ctx, "Paystack transaction not yet successful", "Details", map[string]any{
+			"Location":  handler,
+			"reference": reference,
+			"status":    result.Data.Status,
+		})
+		return utils.ErrorResponse(c, http.StatusPaymentRequired, "Transaction status is: "+result.Data.Status, nil)
+	}
+
+	if err := h.DB.UpdatePaymentStatus(ctx, database.UpdatePaymentStatusParams{
+		ProviderOrderID: reference,
+		PaymentStatus:   "success",
+	}); err != nil {
+		statusCode, msg := utils.ParseDbError(err)
+		h.Logger.ErrorContext(ctx, "Failed to update payment status after admin verify", "Details", map[string]any{
+			"Location":  handler,
+			"error":     err,
+			"msg":       msg,
+			"reference": reference,
+		})
+		return utils.ErrorResponse(c, statusCode, msg, nil)
+	}
+
+	h.Logger.InfoContext(ctx, "Admin manually confirmed payment via Paystack", "Details", map[string]any{
+		"Location":  handler,
+		"reference": reference,
+	})
+
+	return utils.SuccessResponse(c, 200, "Payment verified and confirmed successfully", nil, nil)
+}

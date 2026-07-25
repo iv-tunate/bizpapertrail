@@ -185,3 +185,41 @@ func (p *PaystackService) VerifyPaystackSignature(payload []byte, signature stri
 
 	return  hmac.Equal([]byte(signature), []byte(expectedSignature)) 
 }
+
+type PaystackVerifyResponse struct {
+	Status  bool   `json:"status"`
+	Message string `json:"message"`
+	Data    struct {
+		Status    string `json:"status"`
+		Reference string `json:"reference"`
+		Amount    int64  `json:"amount"`
+		Currency  string `json:"currency"`
+	} `json:"data"`
+}
+
+func (p *PaystackService) VerifyTransaction(ctx context.Context, reference string) (*PaystackVerifyResponse, error) {
+	url := fmt.Sprintf("https://api.paystack.co/transaction/verify/%s", reference)
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create verify request: %v", err)
+	}
+	req.Header.Set("Authorization", fmt.Sprintf("Bearer %s", p.apiSecretKey))
+
+	resp, err := p.client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("failed to send verify request: %v", err)
+	}
+	defer resp.Body.Close()
+
+	var result PaystackVerifyResponse
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return nil, fmt.Errorf("failed to decode verify response: %v", err)
+	}
+
+	if resp.StatusCode != http.StatusOK || !result.Status {
+		return nil, fmt.Errorf("paystack verify failed: %s", result.Message)
+	}
+
+	return &result, nil
+}

@@ -94,5 +94,8 @@ func registerRoutes(e *echo.Echo, h *handlers.Handler) {
 	admin.POST("/policies", h.AddPolicies)
 	admin.DELETE("/policy/:id", h.DeletePolicy)
 	admin.PUT("/policy/:id", h.UpdatePolicy)
+	admin.GET("/users/:id/subscription", h.AdminGetUserSubscription)
+	admin.GET("/users/:id/payment-details", h.AdminGetUserPaymentDetails)
+	admin.POST("/payments/:reference/verify", h.AdminVerifyPaystackPayment)
 
 }

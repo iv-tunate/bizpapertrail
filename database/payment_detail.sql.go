@@ -76,6 +76,30 @@ func (q *Queries) GetPaymentDetail(ctx context.Context, id uuid.UUID) (PaymentDe
 	return i, err
 }
 
+const getPaymentDetailByReference = `-- name: GetPaymentDetailByReference :one
+SELECT id, user_id, amount_paid, currency, payment_status, subscription_id, provider_order_id, created_at, updated_at, provider FROM payment_details
+WHERE provider_order_id = $1
+LIMIT 1
+`
+
+func (q *Queries) GetPaymentDetailByReference(ctx context.Context, providerOrderID string) (PaymentDetail, error) {
+	row := q.db.QueryRow(ctx, getPaymentDetailByReference, providerOrderID)
+	var i PaymentDetail
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.AmountPaid,
+		&i.Currency,
+		&i.PaymentStatus,
+		&i.SubscriptionID,
+		&i.ProviderOrderID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Provider,
+	)
+	return i, err
+}
+
 const getPaymentDetailsByUserId = `-- name: GetPaymentDetailsByUserId :many
 SELECT id, user_id, amount_paid, currency, payment_status, subscription_id, provider_order_id, created_at, updated_at, provider FROM payment_details
 WHERE user_id = $1 AND created_at < $2 
@@ -117,4 +141,58 @@ func (q *Queries) GetPaymentDetailsByUserId(ctx context.Context, arg GetPaymentD
 		return nil, err
 	}
 	return items, nil
+}
+
+const getPaymentDetailsByUserIdAdmin = `-- name: GetPaymentDetailsByUserIdAdmin :many
+SELECT id, user_id, amount_paid, currency, payment_status, subscription_id, provider_order_id, created_at, updated_at, provider FROM payment_details
+WHERE user_id = $1
+ORDER BY created_at DESC
+LIMIT 50
+`
+
+func (q *Queries) GetPaymentDetailsByUserIdAdmin(ctx context.Context, userID uuid.UUID) ([]PaymentDetail, error) {
+	rows, err := q.db.Query(ctx, getPaymentDetailsByUserIdAdmin, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PaymentDetail
+	for rows.Next() {
+		var i PaymentDetail
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.AmountPaid,
+			&i.Currency,
+			&i.PaymentStatus,
+			&i.SubscriptionID,
+			&i.ProviderOrderID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Provider,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const updatePaymentStatus = `-- name: UpdatePaymentStatus :exec
+UPDATE payment_details
+SET payment_status = $2, updated_at = NOW()
+WHERE provider_order_id = $1
+`
+
+type UpdatePaymentStatusParams struct {
+	ProviderOrderID string `json:"provider_order_id"`
+	PaymentStatus   string `json:"payment_status"`
+}
+
+func (q *Queries) UpdatePaymentStatus(ctx context.Context, arg UpdatePaymentStatusParams) error {
+	_, err := q.db.Exec(ctx, updatePaymentStatus, arg.ProviderOrderID, arg.PaymentStatus)
+	return err
 }
