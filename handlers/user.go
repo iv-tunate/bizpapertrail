@@ -82,11 +82,20 @@ func (h *Handler) RegisterAdmin(c echo.Context) error {
 		Name:         caser.String(*params.Name),
 		Email:        strings.ToLower(*params.Email),
 		PhoneNumber:  *params.PhoneNumber,
-		BusinessName: strings.ToUpper(*params.BusinessName),
 		IsAdmin:      true,
 		Password:     password,
 	})
 
+	if err != nil {
+		statusCode, msg := utils.ParseDbError(err)
+		h.Logger.ErrorContext(ctx, "[ERROR]: An error occured:", "db_error", msg, "email_attempted", *params.Email)
+		return utils.ErrorResponse(c, statusCode, msg, http.StatusText(statusCode))
+	}
+
+	err = qtx.AddBusinessAccount(ctx, database.AddBusinessAccountParams{
+		UserID:       userRow.ID,
+		BusinessName: strings.ToUpper(*params.BusinessName),
+	})
 	if err != nil {
 		statusCode, msg := utils.ParseDbError(err)
 		h.Logger.ErrorContext(ctx, "[ERROR]: An error occured:", "db_error", msg, "email_attempted", *params.Email)
@@ -194,7 +203,6 @@ func (h *Handler) RegisterUser(c echo.Context) error {
 		Name:         caser.String(*params.Name),
 		Email:        strings.ToLower(*params.Email),
 		PhoneNumber:  *params.PhoneNumber,
-		BusinessName: strings.ToUpper(*params.BusinessName),
 		IsAdmin:      false,
 		Password:     password,
 	})
@@ -202,6 +210,16 @@ func (h *Handler) RegisterUser(c echo.Context) error {
 	if err != nil {
 		statusCode, msg := utils.ParseDbError(err)
 		h.Logger.ErrorContext(ctx, "[ERROR]: An error occured:", "db_error", msg, "email_attempted", *params.Email, "Handler", "Register User")
+		return utils.ErrorResponse(c, statusCode, msg, http.StatusText(statusCode))
+	}
+
+	err = qtx.AddBusinessAccount(ctx, database.AddBusinessAccountParams{
+		UserID:       userRow.ID,
+		BusinessName: strings.ToUpper(*params.BusinessName),
+	})
+	if err != nil {
+		statusCode, msg := utils.ParseDbError(err)
+		h.Logger.ErrorContext(ctx, "[ERROR]: An error occured:", "db_error", msg, "email_attempted", *params.Email)
 		return utils.ErrorResponse(c, statusCode, msg, http.StatusText(statusCode))
 	}
 
@@ -597,9 +615,6 @@ func (h *Handler) UpdateProfile(c echo.Context) error {
 	}
 	if params.Name != nil {
 		arg.Name = *params.Name
-	}
-	if params.BusinessName != nil {
-		arg.BusinessName = *params.BusinessName
 	}
 	if params.PhoneNumber != nil {
 		arg.PhoneNumber = *params.PhoneNumber

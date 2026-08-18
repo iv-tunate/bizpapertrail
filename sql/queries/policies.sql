@@ -34,24 +34,24 @@ RETURNING *;
 
 -- name: GetUserPolicies :many
 SELECT p.* FROM policies p
-INNER JOIN user_policies up ON up.policy_id = p.id
+INNER JOIN user_policies up ON up.policy_id = p.id AND up.business_id = p.business_id
 WHERE up.user_id = $1
 ORDER BY category;
 
 -- name: AddUserPolicy :one
-INSERT INTO user_policies(user_id, policy_id)
-VALUES($1, $2)
+INSERT INTO user_policies(user_id, business_id, policy_id)
+VALUES($1, $2, $3)
 RETURNING *;
 
 -- name: AddUserPolicies :copyfrom
-INSERT INTO user_policies(user_id, policy_id)
-VALUES($1, $2);
+INSERT INTO user_policies(user_id, business_id, policy_id)
+VALUES($1, $2, $3);
 
 -- name: RemoveUserPolicy :exec
 DELETE FROM user_policies
-WHERE user_id = $1 AND policy_id = $2;
+WHERE user_id = $1 AND business_id = $2 AND policy_id = $3;
 
 -- name: GetUserPolicyIDs :many
 SELECT policy_id FROM user_policies
-WHERE user_id = $1;
+WHERE user_id = $1 AND business_id = $2;
 

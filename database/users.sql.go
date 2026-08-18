@@ -36,7 +36,7 @@ const blacklistUser = `-- name: BlacklistUser :one
 UPDATE users
 SET blacklisted = TRUE, updated_at = NOW()
 WHERE id = $1
-RETURNING id, email, name, phone_number, business_name, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted
+RETURNING id, email, name, phone_number, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted
 `
 
 type BlacklistUserRow struct {
@@ -44,7 +44,6 @@ type BlacklistUserRow struct {
 	Email                     string             `json:"email"`
 	Name                      string             `json:"name"`
 	PhoneNumber               string             `json:"phone_number"`
-	BusinessName              string             `json:"business_name"`
 	IsAdmin                   bool               `json:"is_admin"`
 	Premium                   bool               `json:"premium"`
 	AllowDeleteInvoiceReceipt bool               `json:"allow_delete_invoice_receipt"`
@@ -62,7 +61,6 @@ func (q *Queries) BlacklistUser(ctx context.Context, id uuid.UUID) (BlacklistUse
 		&i.Email,
 		&i.Name,
 		&i.PhoneNumber,
-		&i.BusinessName,
 		&i.IsAdmin,
 		&i.Premium,
 		&i.AllowDeleteInvoiceReceipt,
@@ -91,7 +89,9 @@ func (q *Queries) ChangePassword(ctx context.Context, arg ChangePasswordParams) 
 }
 
 const checkPremiumStatus = `-- name: CheckPremiumStatus :one
-SELECT premium, business_name FROM users WHERE id = $1
+SELECT u.premium, b.business_name 
+FROM users u INNER JOIN business_account b ON u.id = b.user_id 
+WHERE u.id = $1
 `
 
 type CheckPremiumStatusRow struct {
@@ -120,18 +120,17 @@ func (q *Queries) CheckUserExistsViaEmail(ctx context.Context, email string) (bo
 }
 
 const createUser = `-- name: CreateUser :one
-INSERT INTO users(name, email, password, phone_number, business_name, is_admin)
-VALUES($1, $2, $3, $4, $5, $6)
-RETURNING id, email, name, phone_number, business_name, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted
+INSERT INTO users(name, email, password, phone_number, is_admin)
+VALUES($1, $2, $3, $4, $5)
+RETURNING id, email, name, phone_number, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted
 `
 
 type CreateUserParams struct {
-	Name         string `json:"name"`
-	Email        string `json:"email"`
-	Password     string `json:"password"`
-	PhoneNumber  string `json:"phone_number"`
-	BusinessName string `json:"business_name"`
-	IsAdmin      bool   `json:"is_admin"`
+	Name        string `json:"name"`
+	Email       string `json:"email"`
+	Password    string `json:"password"`
+	PhoneNumber string `json:"phone_number"`
+	IsAdmin     bool   `json:"is_admin"`
 }
 
 type CreateUserRow struct {
@@ -139,7 +138,6 @@ type CreateUserRow struct {
 	Email                     string             `json:"email"`
 	Name                      string             `json:"name"`
 	PhoneNumber               string             `json:"phone_number"`
-	BusinessName              string             `json:"business_name"`
 	IsAdmin                   bool               `json:"is_admin"`
 	Premium                   bool               `json:"premium"`
 	AllowDeleteInvoiceReceipt bool               `json:"allow_delete_invoice_receipt"`
@@ -155,7 +153,6 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (CreateU
 		arg.Email,
 		arg.Password,
 		arg.PhoneNumber,
-		arg.BusinessName,
 		arg.IsAdmin,
 	)
 	var i CreateUserRow
@@ -164,7 +161,6 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (CreateU
 		&i.Email,
 		&i.Name,
 		&i.PhoneNumber,
-		&i.BusinessName,
 		&i.IsAdmin,
 		&i.Premium,
 		&i.AllowDeleteInvoiceReceipt,
@@ -186,24 +182,30 @@ func (q *Queries) DeleteUser(ctx context.Context, id uuid.UUID) error {
 }
 
 const getAllUsers = `-- name: GetAllUsers :many
-SELECT id, email, name, phone_number, business_name, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted
-FROM users
-ORDER BY created_at DESC
+SELECT u.id, u.name, u.email, u.password, u.phone_number, u.created_at, u.updated_at, u.is_admin, u.verified, u.blacklisted, u.premium, u.allow_delete_invoice_receipt, u.last_login_device, u.last_login_at, u.logo_url, b.business_name, b.id as business_id
+FROM users u
+INNER JOIN business_account b ON u.id = b.user_id
+ORDER BY u.created_at DESC
 `
 
 type GetAllUsersRow struct {
 	ID                        uuid.UUID          `json:"id"`
-	Email                     string             `json:"email"`
 	Name                      string             `json:"name"`
+	Email                     string             `json:"email"`
+	Password                  string             `json:"password"`
 	PhoneNumber               string             `json:"phone_number"`
-	BusinessName              string             `json:"business_name"`
-	IsAdmin                   bool               `json:"is_admin"`
-	Premium                   bool               `json:"premium"`
-	AllowDeleteInvoiceReceipt bool               `json:"allow_delete_invoice_receipt"`
 	CreatedAt                 pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt                 pgtype.Timestamptz `json:"updated_at"`
+	IsAdmin                   bool               `json:"is_admin"`
 	Verified                  bool               `json:"verified"`
 	Blacklisted               bool               `json:"blacklisted"`
+	Premium                   bool               `json:"premium"`
+	AllowDeleteInvoiceReceipt bool               `json:"allow_delete_invoice_receipt"`
+	LastLoginDevice           string             `json:"last_login_device"`
+	LastLoginAt               pgtype.Timestamp   `json:"last_login_at"`
+	LogoUrl                   string             `json:"logo_url"`
+	BusinessName              string             `json:"business_name"`
+	BusinessID                uuid.UUID          `json:"business_id"`
 }
 
 func (q *Queries) GetAllUsers(ctx context.Context) ([]GetAllUsersRow, error) {
@@ -217,17 +219,22 @@ func (q *Queries) GetAllUsers(ctx context.Context) ([]GetAllUsersRow, error) {
 		var i GetAllUsersRow
 		if err := rows.Scan(
 			&i.ID,
-			&i.Email,
 			&i.Name,
+			&i.Email,
+			&i.Password,
 			&i.PhoneNumber,
-			&i.BusinessName,
-			&i.IsAdmin,
-			&i.Premium,
-			&i.AllowDeleteInvoiceReceipt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.IsAdmin,
 			&i.Verified,
 			&i.Blacklisted,
+			&i.Premium,
+			&i.AllowDeleteInvoiceReceipt,
+			&i.LastLoginDevice,
+			&i.LastLoginAt,
+			&i.LogoUrl,
+			&i.BusinessName,
+			&i.BusinessID,
 		); err != nil {
 			return nil, err
 		}
@@ -237,17 +244,6 @@ func (q *Queries) GetAllUsers(ctx context.Context) ([]GetAllUsersRow, error) {
 		return nil, err
 	}
 	return items, nil
-}
-
-const getBusinessName = `-- name: GetBusinessName :one
-SELECT business_name FROM users WHERE id = $1
-`
-
-func (q *Queries) GetBusinessName(ctx context.Context, id uuid.UUID) (string, error) {
-	row := q.db.QueryRow(ctx, getBusinessName, id)
-	var business_name string
-	err := row.Scan(&business_name)
-	return business_name, err
 }
 
 const getLogoUrl = `-- name: GetLogoUrl :one
@@ -262,24 +258,30 @@ func (q *Queries) GetLogoUrl(ctx context.Context, id uuid.UUID) (string, error) 
 }
 
 const getUserDetails = `-- name: GetUserDetails :one
-SELECT id, email, name, phone_number, logo_url, business_name, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted
-FROM users WHERE id = $1
+SELECT u.id, u.name, u.email, u.password, u.phone_number, u.created_at, u.updated_at, u.is_admin, u.verified, u.blacklisted, u.premium, u.allow_delete_invoice_receipt, u.last_login_device, u.last_login_at, u.logo_url, b.business_name, b.id as business_id
+FROM users u
+INNER JOIN business_account b ON u.id = b.user_id
+WHERE u.id = $1
 `
 
 type GetUserDetailsRow struct {
 	ID                        uuid.UUID          `json:"id"`
-	Email                     string             `json:"email"`
 	Name                      string             `json:"name"`
+	Email                     string             `json:"email"`
+	Password                  string             `json:"password"`
 	PhoneNumber               string             `json:"phone_number"`
-	LogoUrl                   string             `json:"logo_url"`
-	BusinessName              string             `json:"business_name"`
-	IsAdmin                   bool               `json:"is_admin"`
-	Premium                   bool               `json:"premium"`
-	AllowDeleteInvoiceReceipt bool               `json:"allow_delete_invoice_receipt"`
 	CreatedAt                 pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt                 pgtype.Timestamptz `json:"updated_at"`
+	IsAdmin                   bool               `json:"is_admin"`
 	Verified                  bool               `json:"verified"`
 	Blacklisted               bool               `json:"blacklisted"`
+	Premium                   bool               `json:"premium"`
+	AllowDeleteInvoiceReceipt bool               `json:"allow_delete_invoice_receipt"`
+	LastLoginDevice           string             `json:"last_login_device"`
+	LastLoginAt               pgtype.Timestamp   `json:"last_login_at"`
+	LogoUrl                   string             `json:"logo_url"`
+	BusinessName              string             `json:"business_name"`
+	BusinessID                uuid.UUID          `json:"business_id"`
 }
 
 func (q *Queries) GetUserDetails(ctx context.Context, id uuid.UUID) (GetUserDetailsRow, error) {
@@ -287,24 +289,28 @@ func (q *Queries) GetUserDetails(ctx context.Context, id uuid.UUID) (GetUserDeta
 	var i GetUserDetailsRow
 	err := row.Scan(
 		&i.ID,
-		&i.Email,
 		&i.Name,
+		&i.Email,
+		&i.Password,
 		&i.PhoneNumber,
-		&i.LogoUrl,
-		&i.BusinessName,
-		&i.IsAdmin,
-		&i.Premium,
-		&i.AllowDeleteInvoiceReceipt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.IsAdmin,
 		&i.Verified,
 		&i.Blacklisted,
+		&i.Premium,
+		&i.AllowDeleteInvoiceReceipt,
+		&i.LastLoginDevice,
+		&i.LastLoginAt,
+		&i.LogoUrl,
+		&i.BusinessName,
+		&i.BusinessID,
 	)
 	return i, err
 }
 
 const getUserDetailsViaEmail = `-- name: GetUserDetailsViaEmail :one
-SELECT id, email, name, phone_number, business_name, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted
+SELECT id, email, name, phone_number, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted
 FROM users WHERE email = $1
 `
 
@@ -313,7 +319,6 @@ type GetUserDetailsViaEmailRow struct {
 	Email                     string             `json:"email"`
 	Name                      string             `json:"name"`
 	PhoneNumber               string             `json:"phone_number"`
-	BusinessName              string             `json:"business_name"`
 	IsAdmin                   bool               `json:"is_admin"`
 	Premium                   bool               `json:"premium"`
 	AllowDeleteInvoiceReceipt bool               `json:"allow_delete_invoice_receipt"`
@@ -331,7 +336,6 @@ func (q *Queries) GetUserDetailsViaEmail(ctx context.Context, email string) (Get
 		&i.Email,
 		&i.Name,
 		&i.PhoneNumber,
-		&i.BusinessName,
 		&i.IsAdmin,
 		&i.Premium,
 		&i.AllowDeleteInvoiceReceipt,
@@ -355,7 +359,7 @@ func (q *Queries) GetUserEmail(ctx context.Context, id uuid.UUID) (string, error
 }
 
 const getUserLoginDetails = `-- name: GetUserLoginDetails :one
-SELECT id, email, name, password, last_login_device, is_admin, verified, blacklisted, premium, business_name
+SELECT id, email, name, password, last_login_device, is_admin, verified, blacklisted, premium
 FROM users WHERE email = $1
 `
 
@@ -369,7 +373,6 @@ type GetUserLoginDetailsRow struct {
 	Verified        bool      `json:"verified"`
 	Blacklisted     bool      `json:"blacklisted"`
 	Premium         bool      `json:"premium"`
-	BusinessName    string    `json:"business_name"`
 }
 
 func (q *Queries) GetUserLoginDetails(ctx context.Context, email string) (GetUserLoginDetailsRow, error) {
@@ -385,7 +388,6 @@ func (q *Queries) GetUserLoginDetails(ctx context.Context, email string) (GetUse
 		&i.Verified,
 		&i.Blacklisted,
 		&i.Premium,
-		&i.BusinessName,
 	)
 	return i, err
 }
@@ -406,7 +408,7 @@ const setAdminStatus = `-- name: SetAdminStatus :one
 UPDATE users
 SET is_admin = $2, updated_at = NOW()
 WHERE id = $1
-RETURNING id, email, name, phone_number, logo_url, business_name, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted
+RETURNING id, email, name, phone_number, logo_url, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted
 `
 
 type SetAdminStatusParams struct {
@@ -420,7 +422,6 @@ type SetAdminStatusRow struct {
 	Name                      string             `json:"name"`
 	PhoneNumber               string             `json:"phone_number"`
 	LogoUrl                   string             `json:"logo_url"`
-	BusinessName              string             `json:"business_name"`
 	IsAdmin                   bool               `json:"is_admin"`
 	Premium                   bool               `json:"premium"`
 	AllowDeleteInvoiceReceipt bool               `json:"allow_delete_invoice_receipt"`
@@ -439,7 +440,6 @@ func (q *Queries) SetAdminStatus(ctx context.Context, arg SetAdminStatusParams) 
 		&i.Name,
 		&i.PhoneNumber,
 		&i.LogoUrl,
-		&i.BusinessName,
 		&i.IsAdmin,
 		&i.Premium,
 		&i.AllowDeleteInvoiceReceipt,
@@ -455,7 +455,7 @@ const unblacklistUser = `-- name: UnblacklistUser :one
 UPDATE users
 SET blacklisted = FALSE, updated_at = NOW()
 WHERE id = $1
-RETURNING id, email, name, phone_number, business_name, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted
+RETURNING id, email, name, phone_number, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted
 `
 
 type UnblacklistUserRow struct {
@@ -463,7 +463,6 @@ type UnblacklistUserRow struct {
 	Email                     string             `json:"email"`
 	Name                      string             `json:"name"`
 	PhoneNumber               string             `json:"phone_number"`
-	BusinessName              string             `json:"business_name"`
 	IsAdmin                   bool               `json:"is_admin"`
 	Premium                   bool               `json:"premium"`
 	AllowDeleteInvoiceReceipt bool               `json:"allow_delete_invoice_receipt"`
@@ -481,7 +480,6 @@ func (q *Queries) UnblacklistUser(ctx context.Context, id uuid.UUID) (Unblacklis
 		&i.Email,
 		&i.Name,
 		&i.PhoneNumber,
-		&i.BusinessName,
 		&i.IsAdmin,
 		&i.Premium,
 		&i.AllowDeleteInvoiceReceipt,
@@ -529,18 +527,16 @@ const updateUser = `-- name: UpdateUser :one
 UPDATE users
 SET 
   name = COALESCE(NULLIF($2::text, ''), name),
-  business_name = COALESCE(NULLIF($3::text, ''), business_name),
-  phone_number = COALESCE(NULLIF($4::text, ''), phone_number),
-  allow_delete_invoice_receipt = COALESCE($5::boolean, allow_delete_invoice_receipt),
+  phone_number = COALESCE(NULLIF($3::text, ''), phone_number),
+  allow_delete_invoice_receipt = COALESCE($4::boolean, allow_delete_invoice_receipt),
   updated_at = NOW()
 WHERE id = $1
-RETURNING id, email, name, phone_number, logo_url, business_name, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted
+RETURNING id, email, name, phone_number, logo_url is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted
 `
 
 type UpdateUserParams struct {
 	ID                        uuid.UUID   `json:"id"`
 	Name                      string      `json:"name"`
-	BusinessName              string      `json:"business_name"`
 	PhoneNumber               string      `json:"phone_number"`
 	AllowDeleteInvoiceReceipt pgtype.Bool `json:"allow_delete_invoice_receipt"`
 }
@@ -550,9 +546,7 @@ type UpdateUserRow struct {
 	Email                     string             `json:"email"`
 	Name                      string             `json:"name"`
 	PhoneNumber               string             `json:"phone_number"`
-	LogoUrl                   string             `json:"logo_url"`
-	BusinessName              string             `json:"business_name"`
-	IsAdmin                   bool               `json:"is_admin"`
+	IsAdmin                   string             `json:"is_admin"`
 	Premium                   bool               `json:"premium"`
 	AllowDeleteInvoiceReceipt bool               `json:"allow_delete_invoice_receipt"`
 	CreatedAt                 pgtype.Timestamptz `json:"created_at"`
@@ -565,7 +559,6 @@ func (q *Queries) UpdateUser(ctx context.Context, arg UpdateUserParams) (UpdateU
 	row := q.db.QueryRow(ctx, updateUser,
 		arg.ID,
 		arg.Name,
-		arg.BusinessName,
 		arg.PhoneNumber,
 		arg.AllowDeleteInvoiceReceipt,
 	)
@@ -575,8 +568,6 @@ func (q *Queries) UpdateUser(ctx context.Context, arg UpdateUserParams) (UpdateU
 		&i.Email,
 		&i.Name,
 		&i.PhoneNumber,
-		&i.LogoUrl,
-		&i.BusinessName,
 		&i.IsAdmin,
 		&i.Premium,
 		&i.AllowDeleteInvoiceReceipt,
@@ -625,7 +616,7 @@ const verifyUserEmail = `-- name: VerifyUserEmail :one
 UPDATE users 
 SET verified = TRUE
 WHERE email = $1
-RETURNING id, email, name, phone_number, business_name, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted
+RETURNING id, email, name, phone_number, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted
 `
 
 type VerifyUserEmailRow struct {
@@ -633,7 +624,6 @@ type VerifyUserEmailRow struct {
 	Email                     string             `json:"email"`
 	Name                      string             `json:"name"`
 	PhoneNumber               string             `json:"phone_number"`
-	BusinessName              string             `json:"business_name"`
 	IsAdmin                   bool               `json:"is_admin"`
 	Premium                   bool               `json:"premium"`
 	AllowDeleteInvoiceReceipt bool               `json:"allow_delete_invoice_receipt"`
@@ -651,7 +641,6 @@ func (q *Queries) VerifyUserEmail(ctx context.Context, email string) (VerifyUser
 		&i.Email,
 		&i.Name,
 		&i.PhoneNumber,
-		&i.BusinessName,
 		&i.IsAdmin,
 		&i.Premium,
 		&i.AllowDeleteInvoiceReceipt,

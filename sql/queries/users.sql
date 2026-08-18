@@ -1,13 +1,13 @@
 -- name: CreateUser :one
-INSERT INTO users(name, email, password, phone_number, business_name, is_admin)
-VALUES($1, $2, $3, $4, $5, $6)
-RETURNING id, email, name, phone_number, business_name, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted;
+INSERT INTO users(name, email, password, phone_number, is_admin)
+VALUES($1, $2, $3, $4, $5)
+RETURNING id, email, name, phone_number, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted;
 
 -- name: VerifyUserEmail :one
 UPDATE users 
 SET verified = TRUE
 WHERE email = $1
-RETURNING id, email, name, phone_number, business_name, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted;
+RETURNING id, email, name, phone_number, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted;
 
 -- name: CheckUserExistsViaEmail :one
 SELECT EXISTS(
@@ -20,21 +20,20 @@ SET password = $1
 WHERE email = $2;
 
 -- name: GetUserDetails :one
-SELECT id, email, name, phone_number, logo_url, business_name, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted
-FROM users WHERE id = $1;
+SELECT u.*, b.business_name, b.id as business_id
+FROM users u
+INNER JOIN business_account b ON u.id = b.user_id
+WHERE u.id = $1;
 
 -- name: GetUserEmail :one
 SELECT email from users WHERE id = $1;
 
--- name: GetBusinessName :one
-SELECT business_name FROM users WHERE id = $1;
-
 -- name: GetUserDetailsViaEmail :one
-SELECT id, email, name, phone_number, business_name, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted
+SELECT id, email, name, phone_number, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted
 FROM users WHERE email = $1;
 
 -- name: GetUserLoginDetails :one
-SELECT id, email, name, password, last_login_device, is_admin, verified, blacklisted, premium, business_name
+SELECT id, email, name, password, last_login_device, is_admin, verified, blacklisted, premium
 FROM users WHERE email = $1;
 
 -- name: UpdateLastLoginDevice :exec
@@ -57,38 +56,38 @@ UPDATE users
 SET allow_delete_invoice_receipt = $2 WHERE id = $1;
 
 -- name: GetAllUsers :many
-SELECT id, email, name, phone_number, business_name, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted
-FROM users
-ORDER BY created_at DESC;
+SELECT u.*, b.business_name, b.id as business_id
+FROM users u
+INNER JOIN business_account b ON u.id = b.user_id
+ORDER BY u.created_at DESC;
 
 -- name: BlacklistUser :one
 UPDATE users
 SET blacklisted = TRUE, updated_at = NOW()
 WHERE id = $1
-RETURNING id, email, name, phone_number, business_name, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted;
+RETURNING id, email, name, phone_number, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted;
 
 -- name: UnblacklistUser :one
 UPDATE users
 SET blacklisted = FALSE, updated_at = NOW()
 WHERE id = $1
-RETURNING id, email, name, phone_number, business_name, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted;
+RETURNING id, email, name, phone_number, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted;
 
 -- name: SetAdminStatus :one
 UPDATE users
 SET is_admin = $2, updated_at = NOW()
 WHERE id = $1
-RETURNING id, email, name, phone_number, logo_url, business_name, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted;
+RETURNING id, email, name, phone_number, logo_url, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted;
 
 -- name: UpdateUser :one
 UPDATE users
 SET 
   name = COALESCE(NULLIF(sqlc.narg('name')::text, ''), name),
-  business_name = COALESCE(NULLIF(sqlc.narg('business_name')::text, ''), business_name),
   phone_number = COALESCE(NULLIF(sqlc.narg('phone_number')::text, ''), phone_number),
   allow_delete_invoice_receipt = COALESCE(sqlc.narg('allow_delete_invoice_receipt')::boolean, allow_delete_invoice_receipt),
   updated_at = NOW()
 WHERE id = $1
-RETURNING id, email, name, phone_number, logo_url, business_name, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted;
+RETURNING id, email, name, phone_number, logo_url is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted;
 
 -- name: DeleteUser :exec
 DELETE FROM users WHERE id = $1;
@@ -110,4 +109,6 @@ SET logo_url = 'none',
 WHERE id = $1;
 
 -- name: CheckPremiumStatus :one
-SELECT premium, business_name FROM users WHERE id = $1;
+SELECT u.premium, b.business_name 
+FROM users u INNER JOIN business_account b ON u.id = b.user_id 
+WHERE u.id = $1;

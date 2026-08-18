@@ -137,6 +137,7 @@ func (r *iteratorForAddUserPolicies) Next() bool {
 func (r iteratorForAddUserPolicies) Values() ([]interface{}, error) {
 	return []interface{}{
 		r.rows[0].UserID,
+		r.rows[0].BusinessID,
 		r.rows[0].PolicyID,
 	}, nil
 }
@@ -146,5 +147,5 @@ func (r iteratorForAddUserPolicies) Err() error {
 }
 
 func (q *Queries) AddUserPolicies(ctx context.Context, arg []AddUserPoliciesParams) (int64, error) {
-	return q.db.CopyFrom(ctx, []string{"user_policies"}, []string{"user_id", "policy_id"}, &iteratorForAddUserPolicies{rows: arg})
+	return q.db.CopyFrom(ctx, []string{"user_policies"}, []string{"user_id", "business_id", "policy_id"}, &iteratorForAddUserPolicies{rows: arg})
 }

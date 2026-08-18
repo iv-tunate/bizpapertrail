@@ -27,7 +27,7 @@ SET
         ELSE user_subscriptions.period_start
     END,
     updated_at = NOW()
-RETURNING id, user_id, plan_id, plan_name, status, period_start, period_end, provider_sub_id, provider, created_at, updated_at
+RETURNING id, user_id, plan_id, plan_name, status, period_start, period_end, provider_sub_id, provider, created_at, updated_at, sub_type
 `
 
 type CreateUserSubscriptionParams struct {
@@ -63,6 +63,7 @@ func (q *Queries) CreateUserSubscription(ctx context.Context, arg CreateUserSubs
 		&i.Provider,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.SubType,
 	)
 	return i, err
 }
@@ -97,7 +98,7 @@ func (q *Queries) ExpireUserSubscriptions(ctx context.Context) error {
 }
 
 const getActiveUserSubscription = `-- name: GetActiveUserSubscription :one
-SELECT id, user_id, plan_id, plan_name, status, period_start, period_end, provider_sub_id, provider, created_at, updated_at FROM user_subscriptions 
+SELECT id, user_id, plan_id, plan_name, status, period_start, period_end, provider_sub_id, provider, created_at, updated_at, sub_type FROM user_subscriptions 
 WHERE user_id = $1 AND status = 'active' AND period_end > NOW()
 `
 
@@ -116,12 +117,13 @@ func (q *Queries) GetActiveUserSubscription(ctx context.Context, userID uuid.UUI
 		&i.Provider,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.SubType,
 	)
 	return i, err
 }
 
 const getUserSubscription = `-- name: GetUserSubscription :one
-SELECT id, user_id, plan_id, plan_name, status, period_start, period_end, provider_sub_id, provider, created_at, updated_at FROM user_subscriptions
+SELECT id, user_id, plan_id, plan_name, status, period_start, period_end, provider_sub_id, provider, created_at, updated_at, sub_type FROM user_subscriptions
 WHERE user_id = $1
 ORDER BY created_at DESC
 LIMIT 1
@@ -142,6 +144,7 @@ func (q *Queries) GetUserSubscription(ctx context.Context, userID uuid.UUID) (Us
 		&i.Provider,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.SubType,
 	)
 	return i, err
 }

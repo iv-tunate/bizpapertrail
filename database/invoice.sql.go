@@ -56,7 +56,7 @@ func (q *Queries) ArchiveOldInvoicesBG(ctx context.Context) error {
 }
 
 const createInvoice = `-- name: CreateInvoice :one
-INSERT INTO invoice(user_id, invoice_number, business_name, customer_name, customer_email, customer_phone, due_date, discount, tax, notes, delivery_address, po_number, status)
+INSERT INTO invoice(user_id, invoice_number, business_id, customer_name, customer_email, customer_phone, due_date, discount, tax, notes, delivery_address, po_number, status)
 VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
 RETURNING id AS invoice_id
 `
@@ -64,7 +64,7 @@ RETURNING id AS invoice_id
 type CreateInvoiceParams struct {
 	UserID          uuid.UUID      `json:"user_id"`
 	InvoiceNumber   string         `json:"invoice_number"`
-	BusinessName    string         `json:"business_name"`
+	BusinessID      pgtype.UUID    `json:"business_id"`
 	CustomerName    string         `json:"customer_name"`
 	CustomerEmail   string         `json:"customer_email"`
 	CustomerPhone   string         `json:"customer_phone"`
@@ -81,7 +81,7 @@ func (q *Queries) CreateInvoice(ctx context.Context, arg CreateInvoiceParams) (u
 	row := q.db.QueryRow(ctx, createInvoice,
 		arg.UserID,
 		arg.InvoiceNumber,
-		arg.BusinessName,
+		arg.BusinessID,
 		arg.CustomerName,
 		arg.CustomerEmail,
 		arg.CustomerPhone,
@@ -99,16 +99,17 @@ func (q *Queries) CreateInvoice(ctx context.Context, arg CreateInvoiceParams) (u
 }
 
 const deleteInvoice = `-- name: DeleteInvoice :exec
-DELETE FROM invoice WHERE id = $1 AND user_id = $2
+DELETE FROM invoice WHERE id = $1 AND user_id = $2 AND business_id = $3
 `
 
 type DeleteInvoiceParams struct {
-	ID     uuid.UUID `json:"id"`
-	UserID uuid.UUID `json:"user_id"`
+	ID         uuid.UUID   `json:"id"`
+	UserID     uuid.UUID   `json:"user_id"`
+	BusinessID pgtype.UUID `json:"business_id"`
 }
 
 func (q *Queries) DeleteInvoice(ctx context.Context, arg DeleteInvoiceParams) error {
-	_, err := q.db.Exec(ctx, deleteInvoice, arg.ID, arg.UserID)
+	_, err := q.db.Exec(ctx, deleteInvoice, arg.ID, arg.UserID, arg.BusinessID)
 	return err
 }
 
@@ -135,19 +136,20 @@ func (q *Queries) DeleteOldInvoicesBG(ctx context.Context) error {
 }
 
 const getArchivedUserInvoices = `-- name: GetArchivedUserInvoices :many
-SELECT invoice_id, user_id, invoice_number, business_name, customer_name, customer_email, customer_phone, due_date, discount, tax, notes, delivery_address, po_number, status, archived, archived_at, created_at, updated_at, receipt_generated, items FROM archived_invoice_with_items 
-WHERE user_id = $1 AND created_at < $2 
+SELECT invoice_id, user_id, invoice_number, business_name, business_id, customer_name, customer_email, customer_phone, due_date, discount, tax, notes, delivery_address, po_number, status, archived, archived_at, created_at, updated_at, receipt_generated, items FROM archived_invoice_with_items 
+WHERE user_id = $1 AND business_id = $2 AND created_at < $3 
 ORDER BY created_at DESC 
 LIMIT 30
 `
 
 type GetArchivedUserInvoicesParams struct {
-	UserID    uuid.UUID          `json:"user_id"`
-	CreatedAt pgtype.Timestamptz `json:"created_at"`
+	UserID     uuid.UUID          `json:"user_id"`
+	BusinessID pgtype.UUID        `json:"business_id"`
+	CreatedAt  pgtype.Timestamptz `json:"created_at"`
 }
 
 func (q *Queries) GetArchivedUserInvoices(ctx context.Context, arg GetArchivedUserInvoicesParams) ([]ArchivedInvoiceWithItem, error) {
-	rows, err := q.db.Query(ctx, getArchivedUserInvoices, arg.UserID, arg.CreatedAt)
+	rows, err := q.db.Query(ctx, getArchivedUserInvoices, arg.UserID, arg.BusinessID, arg.CreatedAt)
 	if err != nil {
 		return nil, err
 	}
@@ -160,6 +162,7 @@ func (q *Queries) GetArchivedUserInvoices(ctx context.Context, arg GetArchivedUs
 			&i.UserID,
 			&i.InvoiceNumber,
 			&i.BusinessName,
+			&i.BusinessID,
 			&i.CustomerName,
 			&i.CustomerEmail,
 			&i.CustomerPhone,
@@ -190,7 +193,7 @@ func (q *Queries) GetArchivedUserInvoices(ctx context.Context, arg GetArchivedUs
 const getDueInvoicesLink = `-- name: GetDueInvoicesLink :many
 SELECT
   i.id AS invoice_id,
-  i.business_name,
+  ba.business_name,
   i.invoice_number,
   i.invoice_link,
   i.customer_email,
@@ -200,6 +203,7 @@ SELECT
   FROM invoice i 
   INNER JOIN invoice_item ii ON i.id = ii.invoice_id
   INNER JOIN users u ON i.user_id = u.id
+  INNER JOIN business_account ba ON i.business_id = ba.id
   WHERE u.premium = TRUE 
   AND i.receipt_generated = FALSE
   AND i.status != 'paid' AND i.status != 'cancelled'
@@ -250,7 +254,7 @@ func (q *Queries) GetDueInvoicesLink(ctx context.Context) ([]GetDueInvoicesLinkR
 }
 
 const getInvoiceById = `-- name: GetInvoiceById :one
-SELECT invoice_id, user_id, invoice_number, business_name, customer_name, customer_email, customer_phone, due_date, discount, tax, notes, delivery_address, po_number, status, archived, archived_at, created_at, updated_at, receipt_generated, items FROM invoice_with_items WHERE invoice_id = $1
+SELECT invoice_id, user_id, invoice_number, business_name, business_id, customer_name, customer_email, customer_phone, due_date, discount, tax, notes, delivery_address, po_number, status, archived, archived_at, created_at, updated_at, receipt_generated, items FROM invoice_with_items WHERE invoice_id = $1
 `
 
 func (q *Queries) GetInvoiceById(ctx context.Context, invoiceID uuid.UUID) (InvoiceWithItem, error) {
@@ -261,6 +265,7 @@ func (q *Queries) GetInvoiceById(ctx context.Context, invoiceID uuid.UUID) (Invo
 		&i.UserID,
 		&i.InvoiceNumber,
 		&i.BusinessName,
+		&i.BusinessID,
 		&i.CustomerName,
 		&i.CustomerEmail,
 		&i.CustomerPhone,
@@ -298,13 +303,14 @@ SELECT
   i.invoice_link, 
   i.customer_email, 
   i.customer_name, 
-  i.business_name,
+  ba.business_name,
   i.invoice_number,
   (i.due_date)::TEXT AS due_date, 
   (MAX(ii.currency)::TEXT || ' ' || SUM(ii.total)::TEXT)::TEXT AS total
   FROM invoice i 
   INNER JOIN invoice_item ii ON i.id = ii.invoice_id
   INNER JOIN users u ON i.user_id = u.id
+  INNER JOIN business_account ba ON i.business_id = ba.id
   WHERE u.premium = TRUE 
   AND i.receipt_generated = FALSE
   AND i.status != 'paid' AND i.status != 'cancelled'
@@ -357,19 +363,20 @@ func (q *Queries) GetInvoiceLinksDueOneDay(ctx context.Context) ([]GetInvoiceLin
 }
 
 const getUserInvoices = `-- name: GetUserInvoices :many
-SELECT invoice_id, user_id, invoice_number, business_name, customer_name, customer_email, customer_phone, due_date, discount, tax, notes, delivery_address, po_number, status, archived, archived_at, created_at, updated_at, receipt_generated, items FROM invoice_with_items 
-WHERE user_id = $1 AND created_at < $2 
+SELECT invoice_id, user_id, invoice_number, business_name, business_id, customer_name, customer_email, customer_phone, due_date, discount, tax, notes, delivery_address, po_number, status, archived, archived_at, created_at, updated_at, receipt_generated, items FROM invoice_with_items 
+WHERE user_id = $1 AND business_id = $2 AND created_at < $3 
 ORDER BY created_at DESC 
 LIMIT 30
 `
 
 type GetUserInvoicesParams struct {
-	UserID    uuid.UUID          `json:"user_id"`
-	CreatedAt pgtype.Timestamptz `json:"created_at"`
+	UserID     uuid.UUID          `json:"user_id"`
+	BusinessID pgtype.UUID        `json:"business_id"`
+	CreatedAt  pgtype.Timestamptz `json:"created_at"`
 }
 
 func (q *Queries) GetUserInvoices(ctx context.Context, arg GetUserInvoicesParams) ([]InvoiceWithItem, error) {
-	rows, err := q.db.Query(ctx, getUserInvoices, arg.UserID, arg.CreatedAt)
+	rows, err := q.db.Query(ctx, getUserInvoices, arg.UserID, arg.BusinessID, arg.CreatedAt)
 	if err != nil {
 		return nil, err
 	}
@@ -382,6 +389,7 @@ func (q *Queries) GetUserInvoices(ctx context.Context, arg GetUserInvoicesParams
 			&i.UserID,
 			&i.InvoiceNumber,
 			&i.BusinessName,
+			&i.BusinessID,
 			&i.CustomerName,
 			&i.CustomerEmail,
 			&i.CustomerPhone,
@@ -426,26 +434,39 @@ func (q *Queries) UnarchiveInvoice(ctx context.Context, arg UnarchiveInvoicePara
 }
 
 const updateInvoice = `-- name: UpdateInvoice :one
-UPDATE invoice
-SET 
-    customer_name    = COALESCE($3, customer_name),
-    customer_email   = COALESCE($4, customer_email),
-    customer_phone   = COALESCE($5, customer_phone),  
-    due_date         = COALESCE($6, due_date),
-    discount         = COALESCE($7, discount),
-    tax              = COALESCE($8, tax),
-    notes            = COALESCE($9, notes),
-    delivery_address = COALESCE($10, delivery_address),
-    po_number        = COALESCE($11, po_number),
-    status           = COALESCE($12, status), 
-    updated_at       = NOW()
-WHERE id = $1 AND user_id = $2
-RETURNING business_name, id
+WITH invoice_detail AS (
+  UPDATE invoice
+  SET 
+      customer_name    = COALESCE($4, customer_name),
+      customer_email   = COALESCE($5, customer_email),
+      customer_phone   = COALESCE($6, customer_phone),  
+      due_date         = COALESCE($7, due_date),
+      discount         = COALESCE($8, discount),
+      tax              = COALESCE($9, tax),
+      notes            = COALESCE($10, notes),
+      delivery_address = COALESCE($11, delivery_address),
+      po_number        = COALESCE($12, po_number),
+      status           = COALESCE($13, status), 
+      updated_at       = NOW()
+  WHERE invoice.id = $1 AND invoice.user_id = $2 AND invoice.business_id = $3
+  RETURNING business_id, id AS updated_invoice_id
+),
+joined_data AS (
+  SELECT 
+    di.updated_invoice_id AS invoice_id, 
+    ba.business_name, 
+    ba.id AS business_id 
+  FROM business_account ba
+  INNER JOIN invoice_detail di ON di.business_id = ba.id
+)
+SELECT invoice_id, business_name, business_id 
+FROM joined_data
 `
 
 type UpdateInvoiceParams struct {
 	ID              uuid.UUID      `json:"id"`
 	UserID          uuid.UUID      `json:"user_id"`
+	BusinessID      pgtype.UUID    `json:"business_id"`
 	CustomerName    string         `json:"customer_name"`
 	CustomerEmail   string         `json:"customer_email"`
 	CustomerPhone   string         `json:"customer_phone"`
@@ -459,14 +480,16 @@ type UpdateInvoiceParams struct {
 }
 
 type UpdateInvoiceRow struct {
+	InvoiceID    uuid.UUID `json:"invoice_id"`
 	BusinessName string    `json:"business_name"`
-	ID           uuid.UUID `json:"id"`
+	BusinessID   uuid.UUID `json:"business_id"`
 }
 
 func (q *Queries) UpdateInvoice(ctx context.Context, arg UpdateInvoiceParams) (UpdateInvoiceRow, error) {
 	row := q.db.QueryRow(ctx, updateInvoice,
 		arg.ID,
 		arg.UserID,
+		arg.BusinessID,
 		arg.CustomerName,
 		arg.CustomerEmail,
 		arg.CustomerPhone,
@@ -479,7 +502,7 @@ func (q *Queries) UpdateInvoice(ctx context.Context, arg UpdateInvoiceParams) (U
 		arg.Status,
 	)
 	var i UpdateInvoiceRow
-	err := row.Scan(&i.BusinessName, &i.ID)
+	err := row.Scan(&i.InvoiceID, &i.BusinessName, &i.BusinessID)
 	return i, err
 }
 

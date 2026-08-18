@@ -1,5 +1,5 @@
 -- name: CreateInvoice :one
-INSERT INTO invoice(user_id, invoice_number, business_name, customer_name, customer_email, customer_phone, due_date, discount, tax, notes, delivery_address, po_number, status)
+INSERT INTO invoice(user_id, invoice_number, business_id, customer_name, customer_email, customer_phone, due_date, discount, tax, notes, delivery_address, po_number, status)
 VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
 RETURNING id AS invoice_id;
 
@@ -12,18 +12,18 @@ SELECT * FROM invoice_with_items WHERE invoice_id = $1;
 
 -- name: GetUserInvoices :many
 SELECT * FROM invoice_with_items 
-WHERE user_id = $1 AND created_at < $2 
+WHERE user_id = $1 AND business_id = $2 AND created_at < $3 
 ORDER BY created_at DESC 
 LIMIT 30;
 
 -- name: GetArchivedUserInvoices :many
 SELECT * FROM archived_invoice_with_items 
-WHERE user_id = $1 AND created_at < $2 
+WHERE user_id = $1 AND business_id = $2 AND created_at < $3 
 ORDER BY created_at DESC 
 LIMIT 30;
 
 -- name: DeleteInvoice :exec
-DELETE FROM invoice WHERE id = $1 AND user_id = $2;
+DELETE FROM invoice WHERE id = $1 AND user_id = $2 AND business_id = $3;
 
 -- name: DeleteInvoiceItems :exec
 DELETE FROM invoice_item WHERE invoice_id = $1;
@@ -47,21 +47,33 @@ WHERE i.user_id = u.id
   AND u.allow_delete_invoice_receipt = TRUE;
 
 -- name: UpdateInvoice :one
-UPDATE invoice
-SET 
-    customer_name    = COALESCE($3, customer_name),
-    customer_email   = COALESCE($4, customer_email),
-    customer_phone   = COALESCE($5, customer_phone),  
-    due_date         = COALESCE($6, due_date),
-    discount         = COALESCE($7, discount),
-    tax              = COALESCE($8, tax),
-    notes            = COALESCE($9, notes),
-    delivery_address = COALESCE($10, delivery_address),
-    po_number        = COALESCE($11, po_number),
-    status           = COALESCE($12, status), 
-    updated_at       = NOW()
-WHERE id = $1 AND user_id = $2
-RETURNING business_name, id;
+WITH invoice_detail AS (
+  UPDATE invoice
+  SET 
+      customer_name    = COALESCE($4, customer_name),
+      customer_email   = COALESCE($5, customer_email),
+      customer_phone   = COALESCE($6, customer_phone),  
+      due_date         = COALESCE($7, due_date),
+      discount         = COALESCE($8, discount),
+      tax              = COALESCE($9, tax),
+      notes            = COALESCE($10, notes),
+      delivery_address = COALESCE($11, delivery_address),
+      po_number        = COALESCE($12, po_number),
+      status           = COALESCE($13, status), 
+      updated_at       = NOW()
+  WHERE invoice.id = $1 AND invoice.user_id = $2 AND invoice.business_id = $3
+  RETURNING business_id, id AS updated_invoice_id
+),
+joined_data AS (
+  SELECT 
+    di.updated_invoice_id AS invoice_id, 
+    ba.business_name, 
+    ba.id AS business_id 
+  FROM business_account ba
+  INNER JOIN invoice_detail di ON di.business_id = ba.id
+)
+SELECT invoice_id, business_name, business_id 
+FROM joined_data;
 
 -- name: UpdateInvoiceStatus :exec
 UPDATE invoice SET status = $3, updated_at = NOW() WHERE id = $1 AND user_id = $2;
@@ -95,13 +107,14 @@ SELECT
   i.invoice_link, 
   i.customer_email, 
   i.customer_name, 
-  i.business_name,
+  ba.business_name,
   i.invoice_number,
   (i.due_date)::TEXT AS due_date, 
   (MAX(ii.currency)::TEXT || ' ' || SUM(ii.total)::TEXT)::TEXT AS total
   FROM invoice i 
   INNER JOIN invoice_item ii ON i.id = ii.invoice_id
   INNER JOIN users u ON i.user_id = u.id
+  INNER JOIN business_account ba ON i.business_id = ba.id
   WHERE u.premium = TRUE 
   AND i.receipt_generated = FALSE
   AND i.status != 'paid' AND i.status != 'cancelled'
@@ -115,7 +128,7 @@ SELECT
 -- name: GetDueInvoicesLink :many
 SELECT
   i.id AS invoice_id,
-  i.business_name,
+  ba.business_name,
   i.invoice_number,
   i.invoice_link,
   i.customer_email,
@@ -125,6 +138,7 @@ SELECT
   FROM invoice i 
   INNER JOIN invoice_item ii ON i.id = ii.invoice_id
   INNER JOIN users u ON i.user_id = u.id
+  INNER JOIN business_account ba ON i.business_id = ba.id
   WHERE u.premium = TRUE 
   AND i.receipt_generated = FALSE
   AND i.status != 'paid' AND i.status != 'cancelled'

@@ -93,10 +93,15 @@ func (h *Handler) CreateInvoice(c echo.Context) error {
 	if params.DueDate != nil {
 		dueDate = pgtype.Date{Time: *params.DueDate, Valid: true}
 	}
+	
+	business_id := pgtype.UUID{
+		Bytes: params.BusinessID,
+		Valid: true,
+	}
 	invoice_id, err := qtx.CreateInvoice(ctx, database.CreateInvoiceParams{
 		UserID:          user_id,
 		InvoiceNumber:   invoice_num,
-		BusinessName:    business,
+		BusinessID: business_id,
 		CustomerName:    params.CustomerName,
 		CustomerEmail:   utils.SafeString(params.CustomerEmail),
 		CustomerPhone:   params.CustomerPhone,
@@ -540,6 +545,16 @@ func (h *Handler) DeleteInvoice(c echo.Context) error {
 
 		return utils.ErrorResponse(c, http.StatusBadRequest, "and error occured", err.Error())
 	}
+
+	business_id, err := uuid.Parse(c.QueryParam("business_id"))
+	if err != nil {
+		h.Logger.InfoContext(ctx, "unable to parse invalid business id", "Details", map[string]any{
+			"Location":   handler,
+			"business_id": business_id,
+		})
+
+		return utils.ErrorResponse(c, http.StatusBadRequest, "and error occured", err.Error())
+	}
 	user_id, err := uuid.Parse(c.Get(utils.UserIdKey).(string))
 	if err != nil {
 		h.Logger.InfoContext(ctx, "unable to parse invalid user id", "Details", map[string]any{
@@ -549,10 +564,15 @@ func (h *Handler) DeleteInvoice(c echo.Context) error {
 
 		return utils.ErrorResponse(c, http.StatusBadRequest, "and error occured", err.Error())
 	}
+	
 
 	err = h.DB.DeleteInvoice(ctx, database.DeleteInvoiceParams{
-		ID:     invoice_id,
-		UserID: user_id,
+		ID:         invoice_id,
+		UserID:     user_id,
+		BusinessID: pgtype.UUID{
+			Bytes: business_id,
+			Valid: true,
+		},
 	})
 
 	if err != nil {

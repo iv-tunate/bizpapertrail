@@ -14,6 +14,7 @@ type ArchivedInvoiceWithItem struct {
 	UserID           uuid.UUID          `json:"user_id"`
 	InvoiceNumber    string             `json:"invoice_number"`
 	BusinessName     string             `json:"business_name"`
+	BusinessID       pgtype.UUID        `json:"business_id"`
 	CustomerName     string             `json:"customer_name"`
 	CustomerEmail    string             `json:"customer_email"`
 	CustomerPhone    string             `json:"customer_phone"`
@@ -32,11 +33,20 @@ type ArchivedInvoiceWithItem struct {
 	Items            interface{}        `json:"items"`
 }
 
+type BusinessAccount struct {
+	ID           uuid.UUID          `json:"id"`
+	UserID       uuid.UUID          `json:"user_id"`
+	BusinessName string             `json:"business_name"`
+	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt    pgtype.Timestamptz `json:"updated_at"`
+}
+
 type InvoiceWithItem struct {
 	InvoiceID        uuid.UUID          `json:"invoice_id"`
 	UserID           uuid.UUID          `json:"user_id"`
 	InvoiceNumber    string             `json:"invoice_number"`
 	BusinessName     string             `json:"business_name"`
+	BusinessID       pgtype.UUID        `json:"business_id"`
 	CustomerName     string             `json:"customer_name"`
 	CustomerEmail    string             `json:"customer_email"`
 	CustomerPhone    string             `json:"customer_phone"`
@@ -89,6 +99,7 @@ type ReceiptWithItem struct {
 	CustomerPhone    string             `json:"customer_phone"`
 	UserID           uuid.UUID          `json:"user_id"`
 	BusinessName     string             `json:"business_name"`
+	BusinessID       pgtype.UUID        `json:"business_id"`
 	Discount         pgtype.Numeric     `json:"discount"`
 	Tax              pgtype.Numeric     `json:"tax"`
 	DeliveryAddress  string             `json:"delivery_address"`
@@ -114,9 +125,10 @@ type SubscriptionPlan struct {
 }
 
 type UserPolicy struct {
-	UserID    uuid.UUID          `json:"user_id"`
-	PolicyID  uuid.UUID          `json:"policy_id"`
-	CreatedAt pgtype.Timestamptz `json:"created_at"`
+	UserID     uuid.UUID          `json:"user_id"`
+	PolicyID   uuid.UUID          `json:"policy_id"`
+	CreatedAt  pgtype.Timestamptz `json:"created_at"`
+	BusinessID pgtype.UUID        `json:"business_id"`
 }
 
 type UserSubscription struct {
@@ -131,4 +143,5 @@ type UserSubscription struct {
 	Provider      string             `json:"provider"`
 	CreatedAt     pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
+	SubType       string             `json:"sub_type"`
 }

@@ -1,6 +1,10 @@
 package models
 
-import "time"
+import (
+	"time"
+
+	"github.com/google/uuid"
+)
 
 type InvoiceItemInput struct {
 	Name      string   `json:"name" validate:"required"`
@@ -12,6 +16,7 @@ type InvoiceItemInput struct {
 }
 
 type CreateInvoiceRequest struct {
+	BusinessID      uuid.UUID         `json:"business_id" validate:"required"`
 	CustomerName    string             `json:"customer_name" validate:"required"`
 	CustomerPhone   string             `json:"customer_phone" validate:"required"`
 	CustomerEmail   *string            `json:"customer_email,omitempty" validate:"omitempty,email"`

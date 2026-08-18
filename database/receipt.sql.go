@@ -95,7 +95,7 @@ func (q *Queries) DeleteReceipt(ctx context.Context, arg DeleteReceiptParams) (u
 }
 
 const getArchivedReceipts = `-- name: GetArchivedReceipts :many
-SELECT receipt_id, amount_paid, payment_method, payment_date, receipt_notes, receipt_issued_at, customer_email, customer_name, customer_phone, user_id, business_name, discount, tax, delivery_address, po_number, invoice_number, invoice_notes, items, currency, archived, archived_at, receipt_generated FROM receipt_with_items
+SELECT receipt_id, amount_paid, payment_method, payment_date, receipt_notes, receipt_issued_at, customer_email, customer_name, customer_phone, user_id, business_name, business_id, discount, tax, delivery_address, po_number, invoice_number, invoice_notes, items, currency, archived, archived_at, receipt_generated FROM receipt_with_items
 WHERE user_id = $1 
 AND receipt_issued_at < $2 
 AND archived = TRUE
@@ -128,6 +128,7 @@ func (q *Queries) GetArchivedReceipts(ctx context.Context, arg GetArchivedReceip
 			&i.CustomerPhone,
 			&i.UserID,
 			&i.BusinessName,
+			&i.BusinessID,
 			&i.Discount,
 			&i.Tax,
 			&i.DeliveryAddress,
@@ -151,7 +152,7 @@ func (q *Queries) GetArchivedReceipts(ctx context.Context, arg GetArchivedReceip
 }
 
 const getReceiptByID = `-- name: GetReceiptByID :one
-SELECT receipt_id, amount_paid, payment_method, payment_date, receipt_notes, receipt_issued_at, customer_email, customer_name, customer_phone, user_id, business_name, discount, tax, delivery_address, po_number, invoice_number, invoice_notes, items, currency, archived, archived_at, receipt_generated FROM receipt_with_items WHERE receipt_id = $1 AND user_id = $2
+SELECT receipt_id, amount_paid, payment_method, payment_date, receipt_notes, receipt_issued_at, customer_email, customer_name, customer_phone, user_id, business_name, business_id, discount, tax, delivery_address, po_number, invoice_number, invoice_notes, items, currency, archived, archived_at, receipt_generated FROM receipt_with_items WHERE receipt_id = $1 AND user_id = $2
 `
 
 type GetReceiptByIDParams struct {
@@ -174,6 +175,7 @@ func (q *Queries) GetReceiptByID(ctx context.Context, arg GetReceiptByIDParams) 
 		&i.CustomerPhone,
 		&i.UserID,
 		&i.BusinessName,
+		&i.BusinessID,
 		&i.Discount,
 		&i.Tax,
 		&i.DeliveryAddress,
@@ -190,7 +192,7 @@ func (q *Queries) GetReceiptByID(ctx context.Context, arg GetReceiptByIDParams) 
 }
 
 const getReceipts = `-- name: GetReceipts :many
-SELECT receipt_id, amount_paid, payment_method, payment_date, receipt_notes, receipt_issued_at, customer_email, customer_name, customer_phone, user_id, business_name, discount, tax, delivery_address, po_number, invoice_number, invoice_notes, items, currency, archived, archived_at, receipt_generated FROM receipt_with_items
+SELECT receipt_id, amount_paid, payment_method, payment_date, receipt_notes, receipt_issued_at, customer_email, customer_name, customer_phone, user_id, business_name, business_id, discount, tax, delivery_address, po_number, invoice_number, invoice_notes, items, currency, archived, archived_at, receipt_generated FROM receipt_with_items
 WHERE user_id = $1 
 AND receipt_issued_at < $2 
 AND archived = FALSE
@@ -224,6 +226,7 @@ func (q *Queries) GetReceipts(ctx context.Context, arg GetReceiptsParams) ([]Rec
 			&i.CustomerPhone,
 			&i.UserID,
 			&i.BusinessName,
+			&i.BusinessID,
 			&i.Discount,
 			&i.Tax,
 			&i.DeliveryAddress,
