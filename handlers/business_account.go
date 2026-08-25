@@ -149,3 +149,58 @@ func (h *Handler) GetBusinessAccount(c echo.Context) error{
 
 	return  utils.SuccessResponse(c, 200, "Operation Successful", business, nil)
 }
+
+func (h *Handler) UpdateBusinessAccount(c echo.Context) error{
+	handler := "UpdateBusinessAccount"
+	ctx := c.Request().Context()
+
+	userId, err := uuid.Parse(c.Get(utils.UserIdKey).(string))
+	if err != nil {
+		h.Logger.InfoContext(ctx, "unable to parse invalid user id", "Details", map[string]any{
+			"Location": handler,
+			"UserId":   userId,
+		})
+		return utils.ErrorResponse(c, http.StatusBadRequest, "and error occured", err.Error())
+	}
+
+	business_id, err := uuid.Parse(c.Param("business_id"))
+	if err != nil {
+		h.Logger.ErrorContext(ctx, "[ERROR]: Failed to parse business id", "handler", handler, "error", err)
+		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid business ID format", nil)
+	}
+
+	type BusinessAccountRequest struct {
+		BusinessName string `json:"business_name" validate:"required"`
+		Logo string `json:"logo_url" validate:"required"`
+	}
+
+	reqBody := &BusinessAccountRequest{}
+	
+	if err := BindAndValidate(c, reqBody); err != nil {
+		h.Logger.ErrorContext(ctx, "bind failed", "error", err, "Handler:", handler)
+		return utils.ErrorResponse(c, http.StatusBadRequest, "An Error occured", http.StatusBadRequest)
+	}
+	err = h.DB.UpdateBusinessAccount(ctx, database.UpdateBusinessAccountParams{
+		ID: business_id,
+		BusinessName: reqBody.BusinessName,
+		LogoUrl: reqBody.Logo,
+	})
+
+	if err != nil{
+		statusCode, msg := utils.ParseDbError(err)
+		h.Logger.ErrorContext(ctx, "An error occured while updating user business account", "Details", map[string]any{
+			"err": err,
+			"code": statusCode,
+			"message": msg,
+			"handler": handler,
+			"user_id":userId,
+		})
+		return utils.ErrorResponse(c, statusCode, msg, "An error occured")
+	}
+
+	h.Logger.InfoContext(ctx, "User business account updated successfully", "Details:", map[string]any{
+		"business_id" : business_id,
+		"user_id" : userId,
+	})
+	return  utils.SuccessResponse(c, 200, "Operation Successful", nil, nil)
+}

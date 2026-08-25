@@ -15,7 +15,7 @@ INSERT INTO business_account(user_id, business_name, logo_url) VALUES($1, $2, $3
 UPDATE business_account 
 SET 
     business_name = COALESCE($2, business_name),
-    logo_url = COALESCE($2, logo_url),
+    logo_url = COALESCE($3, logo_url),
     updated_at = NOW()
 WHERE id = $1;
 

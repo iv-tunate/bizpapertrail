@@ -159,7 +159,7 @@ const updateBusinessAccount = `-- name: UpdateBusinessAccount :exec
 UPDATE business_account 
 SET 
     business_name = COALESCE($2, business_name),
-    logo_url = COALESCE($2, logo_url),
+    logo_url = COALESCE($3, logo_url),
     updated_at = NOW()
 WHERE id = $1
 `
@@ -167,9 +167,10 @@ WHERE id = $1
 type UpdateBusinessAccountParams struct {
 	ID           uuid.UUID `json:"id"`
 	BusinessName string    `json:"business_name"`
+	LogoUrl      string    `json:"logo_url"`
 }
 
 func (q *Queries) UpdateBusinessAccount(ctx context.Context, arg UpdateBusinessAccountParams) error {
-	_, err := q.db.Exec(ctx, updateBusinessAccount, arg.ID, arg.BusinessName)
+	_, err := q.db.Exec(ctx, updateBusinessAccount, arg.ID, arg.BusinessName, arg.LogoUrl)
 	return err
 }
