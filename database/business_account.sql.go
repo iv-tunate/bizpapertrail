@@ -56,6 +56,29 @@ func (q *Queries) DeleteBusinessAccount(ctx context.Context, id uuid.UUID) error
 	return err
 }
 
+const getBusinessDetail = `-- name: GetBusinessDetail :one
+SELECT id, user_id, business_name, created_at, updated_at, logo_url FROM business_account WHERE id = $1 AND user_id = $2
+`
+
+type GetBusinessDetailParams struct {
+	ID     uuid.UUID `json:"id"`
+	UserID uuid.UUID `json:"user_id"`
+}
+
+func (q *Queries) GetBusinessDetail(ctx context.Context, arg GetBusinessDetailParams) (BusinessAccount, error) {
+	row := q.db.QueryRow(ctx, getBusinessDetail, arg.ID, arg.UserID)
+	var i BusinessAccount
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.BusinessName,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.LogoUrl,
+	)
+	return i, err
+}
+
 const getBusinessName = `-- name: GetBusinessName :one
 SELECT business_name FROM business_account WHERE id = $1
 `

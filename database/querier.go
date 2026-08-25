@@ -48,6 +48,7 @@ type Querier interface {
 	GetAllUsers(ctx context.Context) ([]GetAllUsersRow, error)
 	GetArchivedReceipts(ctx context.Context, arg GetArchivedReceiptsParams) ([]ReceiptWithItem, error)
 	GetArchivedUserInvoices(ctx context.Context, arg GetArchivedUserInvoicesParams) ([]ArchivedInvoiceWithItem, error)
+	GetBusinessDetail(ctx context.Context, arg GetBusinessDetailParams) (BusinessAccount, error)
 	GetBusinessName(ctx context.Context, id uuid.UUID) (string, error)
 	GetDueInvoicesLink(ctx context.Context) ([]GetDueInvoicesLinkRow, error)
 	GetInvoiceById(ctx context.Context, invoiceID uuid.UUID) (InvoiceWithItem, error)

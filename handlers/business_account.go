@@ -52,6 +52,7 @@ func (h *Handler) AddBusinessAccount(c echo.Context) error {
 			"message":msg, 
 			"error":err,
 			"handler": handler,
+			"user_id":userId,
 		})
 	}
 
@@ -84,6 +85,7 @@ func (h *Handler) GetUserBusinesses(c echo.Context) error{
 			"code": statusCode,
 			"message": msg,
 			"handler": handler,
+			"user_id":userId,
 		})
 
 		return  utils.ErrorResponse(c, statusCode, msg, nil)
@@ -97,6 +99,7 @@ func (h *Handler) GetUserBusinesses(c echo.Context) error{
 			"code": statusCode,
 			"message": msg,
 			"handler": handler,
+			"user_id":userId,
 		})
 	}
 
@@ -127,5 +130,22 @@ func (h *Handler) GetBusinessAccount(c echo.Context) error{
 		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid business ID format", nil)
 	}
 
-	business, err := h.DB.
+	business, err := h.DB.GetBusinessDetail(ctx, database.GetBusinessDetailParams{
+		ID: business_id,
+		UserID: userId,
+	})
+
+	if err != nil{
+		statusCode, msg := utils.ParseDbError(err)
+		h.Logger.ErrorContext(ctx, "An error occured while retrieving user business", "Details", map[string]any{
+			"err": err,
+			"code": statusCode,
+			"message": msg,
+			"handler": handler,
+			"user_id":userId,
+		})
+		return utils.ErrorResponse(c, statusCode, msg, "An error occured")
+	}
+
+	return  utils.SuccessResponse(c, 200, "Operation Successful", business, nil)
 }

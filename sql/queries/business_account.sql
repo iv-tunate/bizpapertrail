@@ -5,6 +5,9 @@ SELECT business_name FROM business_account WHERE id = $1;
 SELECT * FROM business_account WHERE user_id = $1 
 ORDER BY created_at ASC;
 
+-- name: GetBusinessDetail :one
+SELECT * FROM business_account WHERE id = $1 AND user_id = $2;
+
 -- name: AddBusinessAccount :exec
 INSERT INTO business_account(user_id, business_name, logo_url) VALUES($1, $2, $3);
 
