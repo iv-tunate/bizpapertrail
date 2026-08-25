@@ -39,6 +39,7 @@ type BusinessAccount struct {
 	BusinessName string             `json:"business_name"`
 	CreatedAt    pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt    pgtype.Timestamptz `json:"updated_at"`
+	LogoUrl      string             `json:"logo_url"`
 }
 
 type InvoiceWithItem struct {
@@ -122,6 +123,7 @@ type SubscriptionPlan struct {
 	CreatedAt      pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
 	PlanCode       string             `json:"plan_code"`
+	SubType        string             `json:"sub_type"`
 }
 
 type UserPolicy struct {

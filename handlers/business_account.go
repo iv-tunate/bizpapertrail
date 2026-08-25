@@ -1,0 +1,131 @@
+package handlers
+
+import (
+	"net/http"
+
+	"github.com/google/uuid"
+
+	"github.com/iv-tunate/bizpapertrail/database"
+	"github.com/iv-tunate/bizpapertrail/internal/utils"
+	"github.com/labstack/echo"
+)
+
+func (h *Handler) AddBusinessAccount(c echo.Context) error {
+	ctx := c.Request().Context()
+	handler := "AddBusinessAccount"
+
+	userId, err := uuid.Parse(c.Get(utils.UserIdKey).(string))
+	if err != nil {
+		h.Logger.InfoContext(ctx, "unable to parse invalid user id", "Details", map[string]any{
+			"Location": handler,
+			"UserId":   userId,
+		})
+		return utils.ErrorResponse(c, http.StatusBadRequest, "and error occured", err.Error())
+	}
+
+	user, err := h.DB.CheckPremiumStatus(ctx, userId)
+
+	if !user{
+		h.Logger.InfoContext(ctx, "User without premium subscription tried to access")
+		return utils.ErrorResponse(c, 403, "Upgrade to premium to access this resource", http.StatusText(403))
+	}
+
+	type BusinessAccountRequest struct {
+		BusinessName string `json:"business_name" validate:"required"`
+	}
+
+	reqBody := &BusinessAccountRequest{}
+	if err := BindAndValidate(c, reqBody); err != nil {
+		h.Logger.ErrorContext(ctx, "bind failed", "error", err, "Handler:", handler)
+		return utils.ErrorResponse(c, http.StatusBadRequest, "An Error occured", http.StatusBadRequest)
+	}
+
+	 err = h.DB.AddBusinessAccount(ctx, database.AddBusinessAccountParams{
+		UserID: userId,
+		BusinessName: reqBody.BusinessName,
+	})
+
+	if err != nil{
+		statusCode, msg := utils.ParseDbError(err)
+		h.Logger.ErrorContext(ctx, "failed to add business account", "error", err, "Handler:", handler)
+		return utils.ErrorResponse(c, statusCode, msg, map[string]any{
+			"message":msg, 
+			"error":err,
+			"handler": handler,
+		})
+	}
+
+	h.Logger.InfoContext(ctx, "Business account added successfully", "Details", map[string]any{
+		"Location": handler,
+		"UserId":   userId,
+		"BusinessName": reqBody.BusinessName, 
+	})
+	return utils.SuccessResponse(c, http.StatusOK, "Business account added successfully", 200, nil)
+}
+
+func (h *Handler) GetUserBusinesses(c echo.Context) error{
+	handler := "GetUserBusinesses"
+	ctx := c.Request().Context()
+
+	userId, err := uuid.Parse(c.Get(utils.UserIdKey).(string))
+	if err != nil {
+		h.Logger.InfoContext(ctx, "unable to parse invalid user id", "Details", map[string]any{
+			"Location": handler,
+			"UserId":   userId,
+		})
+		return utils.ErrorResponse(c, http.StatusBadRequest, "and error occured", err.Error())
+	}
+
+	premium, err := h.DB.CheckPremiumStatus(ctx, userId)
+	if err != nil{
+		statusCode, msg := utils.ParseDbError(err)
+		h.Logger.ErrorContext(ctx, "An error occured while checking user's premium status", "Details", map[string]any{
+			"err": err,
+			"code": statusCode,
+			"message": msg,
+			"handler": handler,
+		})
+
+		return  utils.ErrorResponse(c, statusCode, msg, nil)
+	}
+	businesses, err := h.DB.GetUserBusinesses(ctx, userId)
+
+	if err != nil{
+		statusCode, msg := utils.ParseDbError(err)
+		h.Logger.ErrorContext(ctx, "An error occured while retrieving user businessess", "Details", map[string]any{
+			"err": err,
+			"code": statusCode,
+			"message": msg,
+			"handler": handler,
+		})
+	}
+
+	if !premium{
+		return  utils.SuccessResponse(c, 200, "Business account retrieved successfully", businesses[0], nil)
+	}
+
+	return  utils.SuccessResponse(c, 200, "Business accounts retrieved successfully", businesses, nil)
+}
+
+
+func (h *Handler) GetBusinessAccount(c echo.Context) error{
+	handler := "GetUserBusinesses"
+	ctx := c.Request().Context()
+
+	userId, err := uuid.Parse(c.Get(utils.UserIdKey).(string))
+	if err != nil {
+		h.Logger.InfoContext(ctx, "unable to parse invalid user id", "Details", map[string]any{
+			"Location": handler,
+			"UserId":   userId,
+		})
+		return utils.ErrorResponse(c, http.StatusBadRequest, "and error occured", err.Error())
+	}
+
+	business_id, err := uuid.Parse(c.Param("business_id"))
+	if err != nil {
+		h.Logger.ErrorContext(ctx, "[ERROR]: Failed to parse business id", "handler", handler, "error", err)
+		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid business ID format", nil)
+	}
+
+	business, err := h.DB.
+}

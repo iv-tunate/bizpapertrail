@@ -26,7 +26,8 @@ type Querier interface {
 	ArchiveReceipt(ctx context.Context, arg ArchiveReceiptParams) error
 	BlacklistUser(ctx context.Context, id uuid.UUID) (BlacklistUserRow, error)
 	ChangePassword(ctx context.Context, arg ChangePasswordParams) error
-	CheckPremiumStatus(ctx context.Context, id uuid.UUID) (CheckPremiumStatusRow, error)
+	CheckPremiumStatus(ctx context.Context, id uuid.UUID) (bool, error)
+	CheckPremiumType(ctx context.Context, userID uuid.UUID) (string, error)
 	CheckUserExistsViaEmail(ctx context.Context, email string) (bool, error)
 	CreateInvoice(ctx context.Context, arg CreateInvoiceParams) (uuid.UUID, error)
 	CreateReceipt(ctx context.Context, arg CreateReceiptParams) (uuid.UUID, error)
@@ -52,7 +53,7 @@ type Querier interface {
 	GetInvoiceById(ctx context.Context, invoiceID uuid.UUID) (InvoiceWithItem, error)
 	GetInvoiceLink(ctx context.Context, id uuid.UUID) (string, error)
 	GetInvoiceLinksDueOneDay(ctx context.Context) ([]GetInvoiceLinksDueOneDayRow, error)
-	GetLogoUrl(ctx context.Context, id uuid.UUID) (string, error)
+	GetLogoUrl(ctx context.Context, arg GetLogoUrlParams) (string, error)
 	GetPaymentDetail(ctx context.Context, id uuid.UUID) (PaymentDetail, error)
 	GetPaymentDetailByReference(ctx context.Context, providerOrderID string) (PaymentDetail, error)
 	GetPaymentDetailsByUserId(ctx context.Context, arg GetPaymentDetailsByUserIdParams) ([]PaymentDetail, error)
@@ -74,7 +75,7 @@ type Querier interface {
 	GetUserPolicies(ctx context.Context, userID uuid.UUID) ([]Policy, error)
 	GetUserPolicyIDs(ctx context.Context, arg GetUserPolicyIDsParams) ([]uuid.UUID, error)
 	GetUserSubscription(ctx context.Context, userID uuid.UUID) (UserSubscription, error)
-	RemoveLogoUrl(ctx context.Context, id uuid.UUID) error
+	RemoveLogoUrl(ctx context.Context, arg RemoveLogoUrlParams) error
 	RemoveUserPolicy(ctx context.Context, arg RemoveUserPolicyParams) error
 	SetAdminStatus(ctx context.Context, arg SetAdminStatusParams) (SetAdminStatusRow, error)
 	UnarchiveInvoice(ctx context.Context, arg UnarchiveInvoiceParams) error

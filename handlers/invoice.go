@@ -797,15 +797,15 @@ func(h *Handler) SendDueDateReminder(c echo.Context) error{
 		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid json body param", nil)
 	}
 
-	user, err := h.DB.CheckPremiumStatus(ctx, userId)
+	premium, err := h.DB.CheckPremiumStatus(ctx, userId)
 	if err != nil {
 		statusCode, msg := utils.ParseDbError(err)
 		h.Logger.ErrorContext(ctx, "[ERROR]: Failed to check premium status", "db_error", msg, "user_id", userId)
 		return utils.ErrorResponse(c, statusCode, msg, http.StatusText(statusCode))
 	}
 
-	if !user.Premium {
-		h.Logger.WarnContext(ctx, "[WARN]: Attempt to send due date reminder by non premium user", "user_id", userId, "business_name", user.BusinessName)
+	if !premium {
+		h.Logger.WarnContext(ctx, "[WARN]: Attempt to send due date reminder by non premium user", "user_id", userId)
 		return utils.ErrorResponse(c, http.StatusForbidden, "This is a premium feature meant for only pro users, kindly upgrade to premium", nil)
 	}
 

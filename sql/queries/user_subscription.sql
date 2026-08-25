@@ -41,3 +41,6 @@ WHERE id IN (
 UPDATE user_subscriptions
 SET status = 'cancelled', updated_at = NOW()
 WHERE provider_sub_id = $1;
+
+-- name: CheckPremiumType :one
+SELECT sub_type FROM user_subscriptions WHERE user_id = $1;

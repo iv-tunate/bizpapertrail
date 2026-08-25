@@ -12,6 +12,17 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const checkPremiumType = `-- name: CheckPremiumType :one
+SELECT sub_type FROM user_subscriptions WHERE user_id = $1
+`
+
+func (q *Queries) CheckPremiumType(ctx context.Context, userID uuid.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, checkPremiumType, userID)
+	var sub_type string
+	err := row.Scan(&sub_type)
+	return sub_type, err
+}
+
 const createUserSubscription = `-- name: CreateUserSubscription :one
 INSERT INTO user_subscriptions(user_id, plan_id, provider_sub_id, plan_name, provider,
 status, period_end, period_start)

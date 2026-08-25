@@ -12,17 +12,39 @@ import (
 )
 
 const addBusinessAccount = `-- name: AddBusinessAccount :exec
-INSERT INTO business_account(user_id, business_name) VALUES($1, $2)
+INSERT INTO business_account(user_id, business_name, logo_url) VALUES($1, $2, $3)
 `
 
 type AddBusinessAccountParams struct {
 	UserID       uuid.UUID `json:"user_id"`
 	BusinessName string    `json:"business_name"`
+	LogoUrl      string    `json:"logo_url"`
 }
 
 func (q *Queries) AddBusinessAccount(ctx context.Context, arg AddBusinessAccountParams) error {
-	_, err := q.db.Exec(ctx, addBusinessAccount, arg.UserID, arg.BusinessName)
+	_, err := q.db.Exec(ctx, addBusinessAccount, arg.UserID, arg.BusinessName, arg.LogoUrl)
 	return err
+}
+
+const addLogoUrl = `-- name: AddLogoUrl :one
+UPDATE business_account
+SET logo_url = $3,
+    updated_at = NOW()
+WHERE id = $1 AND user_id = $2
+RETURNING logo_url
+`
+
+type AddLogoUrlParams struct {
+	ID      uuid.UUID `json:"id"`
+	UserID  uuid.UUID `json:"user_id"`
+	LogoUrl string    `json:"logo_url"`
+}
+
+func (q *Queries) AddLogoUrl(ctx context.Context, arg AddLogoUrlParams) (string, error) {
+	row := q.db.QueryRow(ctx, addLogoUrl, arg.ID, arg.UserID, arg.LogoUrl)
+	var logo_url string
+	err := row.Scan(&logo_url)
+	return logo_url, err
 }
 
 const deleteBusinessAccount = `-- name: DeleteBusinessAccount :exec
@@ -45,8 +67,25 @@ func (q *Queries) GetBusinessName(ctx context.Context, id uuid.UUID) (string, er
 	return business_name, err
 }
 
+const getLogoUrl = `-- name: GetLogoUrl :one
+SELECT logo_url FROM business_account WHERE id = $1 AND user_id = $2
+`
+
+type GetLogoUrlParams struct {
+	ID     uuid.UUID `json:"id"`
+	UserID uuid.UUID `json:"user_id"`
+}
+
+func (q *Queries) GetLogoUrl(ctx context.Context, arg GetLogoUrlParams) (string, error) {
+	row := q.db.QueryRow(ctx, getLogoUrl, arg.ID, arg.UserID)
+	var logo_url string
+	err := row.Scan(&logo_url)
+	return logo_url, err
+}
+
 const getUserBusinesses = `-- name: GetUserBusinesses :many
-SELECT id, user_id, business_name, created_at, updated_at FROM business_account WHERE user_id = $1
+SELECT id, user_id, business_name, created_at, updated_at, logo_url FROM business_account WHERE user_id = $1 
+ORDER BY created_at ASC
 `
 
 func (q *Queries) GetUserBusinesses(ctx context.Context, userID uuid.UUID) ([]BusinessAccount, error) {
@@ -64,6 +103,7 @@ func (q *Queries) GetUserBusinesses(ctx context.Context, userID uuid.UUID) ([]Bu
 			&i.BusinessName,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.LogoUrl,
 		); err != nil {
 			return nil, err
 		}
@@ -75,8 +115,30 @@ func (q *Queries) GetUserBusinesses(ctx context.Context, userID uuid.UUID) ([]Bu
 	return items, nil
 }
 
+const removeLogoUrl = `-- name: RemoveLogoUrl :exec
+UPDATE business_account
+SET logo_url = 'none',
+    updated_at = NOW()
+WHERE id = $1 AND user_id = $2
+`
+
+type RemoveLogoUrlParams struct {
+	ID     uuid.UUID `json:"id"`
+	UserID uuid.UUID `json:"user_id"`
+}
+
+func (q *Queries) RemoveLogoUrl(ctx context.Context, arg RemoveLogoUrlParams) error {
+	_, err := q.db.Exec(ctx, removeLogoUrl, arg.ID, arg.UserID)
+	return err
+}
+
 const updateBusinessAccount = `-- name: UpdateBusinessAccount :exec
-UPDATE business_account SET business_name = $2, updated_at = NOW() WHERE id = $1
+UPDATE business_account 
+SET 
+    business_name = COALESCE($2, business_name),
+    logo_url = COALESCE($2, logo_url),
+    updated_at = NOW()
+WHERE id = $1
 `
 
 type UpdateBusinessAccountParams struct {
