@@ -205,3 +205,47 @@ func (h *Handler) UpdateBusinessAccount(c echo.Context) error{
 	return  utils.SuccessResponse(c, 200, "Operation Successful", nil, nil)
 }
 
+func (h *Handler) DeleteBusinessAccount(c echo.Context) error{
+	handler := "UpdateBusinessAccount"
+	ctx := c.Request().Context()
+
+	userId, err := uuid.Parse(c.Get(utils.UserIdKey).(string))
+	if err != nil {
+		h.Logger.InfoContext(ctx, "unable to parse invalid user id", "Details", map[string]any{
+			"Location": handler,
+			"UserId":   userId,
+		})
+		return utils.ErrorResponse(c, http.StatusBadRequest, "and error occured", err.Error())
+	}
+
+	business_id, err := uuid.Parse(c.Param("business_id"))
+	if err != nil {
+		h.Logger.ErrorContext(ctx, "[ERROR]: Failed to parse business id", "handler", handler, "error", err)
+		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid business ID format", nil)
+	}
+
+	err = h.DB.DeleteBusinessAccount(ctx, database.DeleteBusinessAccountParams{
+		ID: business_id,
+		UserID: userId,
+	})
+
+	if err != nil{
+		statusCode, msg := utils.ParseDbError(err)
+		h.Logger.ErrorContext(ctx, "An error occured while deleting business account", "Details", map[string]any{
+			"err": err,
+			"code": statusCode,
+			"message": msg,
+			"handler": handler,
+			"user_id":userId,
+			"business_id":business_id,
+		})
+		return utils.ErrorResponse(c, statusCode, msg, "An error occured")
+	}
+
+	h.Logger.InfoContext(ctx, "Business account successfully deleted", "Detail:", map[string]any{
+		"user_id": userId,
+		"business_id_deleted": business_id,
+		"handler": handler,
+	})
+	return utils.SuccessResponse(c, 200, "Operation successful", nil, nil)
+}

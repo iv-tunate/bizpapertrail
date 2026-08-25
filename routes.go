@@ -62,6 +62,7 @@ func registerRoutes(e *echo.Echo, h *handlers.Handler) {
 	business.GET("/accounts", h.GetUserBusinesses)
 	business.GET("/account/:business_id", h.GetBusinessAccount)
 	business.PUT("/:business_id", h.UpdateBusinessAccount)
+	business.DELETE("/:business_id", h.DeleteBusinessAccount)
 
 	invoice := protected.Group("/invoice")
 	invoice.POST("", h.CreateInvoice)
