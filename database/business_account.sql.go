@@ -48,11 +48,16 @@ func (q *Queries) AddLogoUrl(ctx context.Context, arg AddLogoUrlParams) (string,
 }
 
 const deleteBusinessAccount = `-- name: DeleteBusinessAccount :exec
-DELETE FROM business_account WHERE id = $1
+DELETE FROM business_account WHERE id = $1 AND user_id = $2
 `
 
-func (q *Queries) DeleteBusinessAccount(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.Exec(ctx, deleteBusinessAccount, id)
+type DeleteBusinessAccountParams struct {
+	ID     uuid.UUID `json:"id"`
+	UserID uuid.UUID `json:"user_id"`
+}
+
+func (q *Queries) DeleteBusinessAccount(ctx context.Context, arg DeleteBusinessAccountParams) error {
+	_, err := q.db.Exec(ctx, deleteBusinessAccount, arg.ID, arg.UserID)
 	return err
 }
 

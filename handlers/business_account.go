@@ -204,3 +204,4 @@ func (h *Handler) UpdateBusinessAccount(c echo.Context) error{
 	})
 	return  utils.SuccessResponse(c, 200, "Operation Successful", nil, nil)
 }
+

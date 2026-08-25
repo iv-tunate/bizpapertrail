@@ -33,7 +33,7 @@ type Querier interface {
 	CreateReceipt(ctx context.Context, arg CreateReceiptParams) (uuid.UUID, error)
 	CreateUser(ctx context.Context, arg CreateUserParams) (CreateUserRow, error)
 	CreateUserSubscription(ctx context.Context, arg CreateUserSubscriptionParams) (UserSubscription, error)
-	DeleteBusinessAccount(ctx context.Context, id uuid.UUID) error
+	DeleteBusinessAccount(ctx context.Context, arg DeleteBusinessAccountParams) error
 	DeleteInvoice(ctx context.Context, arg DeleteInvoiceParams) error
 	DeleteInvoiceItems(ctx context.Context, invoiceID uuid.UUID) error
 	DeleteOldInvoicesBG(ctx context.Context) error

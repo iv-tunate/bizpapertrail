@@ -20,7 +20,7 @@ SET
 WHERE id = $1;
 
 -- name: DeleteBusinessAccount :exec
-DELETE FROM business_account WHERE id = $1;
+DELETE FROM business_account WHERE id = $1 AND user_id = $2;
 
 -- name: AddLogoUrl :one
 UPDATE business_account
