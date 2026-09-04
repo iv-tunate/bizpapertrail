@@ -93,7 +93,7 @@ func (h *Handler) CreateInvoice(c echo.Context) error {
 	if params.DueDate != nil {
 		dueDate = pgtype.Date{Time: *params.DueDate, Valid: true}
 	}
-	
+
 	business_id := pgtype.UUID{
 		Bytes: params.BusinessID,
 		Valid: true,
@@ -101,7 +101,7 @@ func (h *Handler) CreateInvoice(c echo.Context) error {
 	invoice_id, err := qtx.CreateInvoice(ctx, database.CreateInvoiceParams{
 		UserID:          user_id,
 		InvoiceNumber:   invoice_num,
-		BusinessID: business_id,
+		BusinessID:      business_id,
 		CustomerName:    params.CustomerName,
 		CustomerEmail:   utils.SafeString(params.CustomerEmail),
 		CustomerPhone:   params.CustomerPhone,
@@ -161,9 +161,8 @@ func (h *Handler) CreateInvoice(c echo.Context) error {
 		return utils.ErrorResponse(c, statusCode, msg, http.StatusText(statusCode))
 	}
 
-	invoiceIDStr := invoice_id.String() 
+	invoiceIDStr := invoice_id.String()
 	invoice_id_hash := base64.RawURLEncoding.EncodeToString([]byte(invoiceIDStr))
-
 
 	signature := utils.GenerateHashSignature(invoiceIDStr)
 
@@ -174,8 +173,8 @@ func (h *Handler) CreateInvoice(c echo.Context) error {
 	invoice_url := fmt.Sprintf("%s/invoice/%s?sig=%s", feurl, invoice_id_hash, signature)
 
 	err = qtx.UpdateInvoiceWithLink(ctx, database.UpdateInvoiceWithLinkParams{
-			ID:          invoice_id,
-			InvoiceLink: invoice_url,
+		ID:          invoice_id,
+		InvoiceLink: invoice_url,
 	})
 
 	if err != nil {
@@ -277,6 +276,7 @@ func (h *Handler) UpdateInvoice(c echo.Context) error {
 	invoice, err := qtx.UpdateInvoice(ctx, database.UpdateInvoiceParams{
 		ID:              invoice_id,
 		UserID:          user_id,
+		BusinessID:      pgtype.UUID{Bytes: params.BusinessID, Valid: true},
 		CustomerName:    params.CustomerName,
 		CustomerEmail:   utils.SafeString(params.CustomerEmail),
 		CustomerPhone:   params.CustomerPhone,
@@ -395,7 +395,8 @@ func (h *Handler) GetUserInvoices(c echo.Context) error {
 	ctx := c.Request().Context()
 
 	type queryParams struct {
-		CreatedAt time.Time `query:"created_at"`
+		CreatedAt  time.Time `query:"created_at"`
+		BusinessID string    `query:"business_id" validate:"required"`
 	}
 
 	params := &queryParams{}
@@ -406,6 +407,12 @@ func (h *Handler) GetUserInvoices(c echo.Context) error {
 			"Error(s)": err,
 		})
 		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid or missing query params. Check and try again", err)
+	}
+
+	bId, err := uuid.Parse(params.BusinessID)
+	if err != nil {
+		h.Logger.ErrorContext(ctx, "[ERROR]: Failed to parse business id", "handler", handler, "error", err)
+		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid business ID format", nil)
 	}
 
 	if params.CreatedAt.IsZero() {
@@ -423,8 +430,9 @@ func (h *Handler) GetUserInvoices(c echo.Context) error {
 	}
 
 	invoices, err := h.DB.GetUserInvoices(ctx, database.GetUserInvoicesParams{
-		UserID:    user_id,
-		CreatedAt: pgtype.Timestamptz{Time: params.CreatedAt, Valid: !params.CreatedAt.IsZero()},
+		UserID:     user_id,
+		BusinessID: pgtype.UUID{Bytes: bId, Valid: true},
+		CreatedAt:  pgtype.Timestamptz{Time: params.CreatedAt, Valid: !params.CreatedAt.IsZero()},
 	})
 
 	if err != nil {
@@ -450,7 +458,8 @@ func (h *Handler) GetArchivedUserInvoices(c echo.Context) error {
 	ctx := c.Request().Context()
 
 	type queryParams struct {
-		CreatedAt time.Time `query:"created_at"`
+		CreatedAt  time.Time `query:"created_at"`
+		BusinessID string    `query:"business_id" validate:"required"`
 	}
 
 	params := &queryParams{}
@@ -461,6 +470,12 @@ func (h *Handler) GetArchivedUserInvoices(c echo.Context) error {
 			"Error(s)": err,
 		})
 		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid or missing query params. Check and try again", err)
+	}
+
+	bId, err := uuid.Parse(params.BusinessID)
+	if err != nil {
+		h.Logger.ErrorContext(ctx, "[ERROR]: Failed to parse business id", "handler", handler, "error", err)
+		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid business ID format", nil)
 	}
 
 	if params.CreatedAt.IsZero() {
@@ -478,8 +493,9 @@ func (h *Handler) GetArchivedUserInvoices(c echo.Context) error {
 	}
 
 	invoices, err := h.DB.GetArchivedUserInvoices(ctx, database.GetArchivedUserInvoicesParams{
-		UserID:    user_id,
-		CreatedAt: pgtype.Timestamptz{Time: params.CreatedAt, Valid: !params.CreatedAt.IsZero()},
+		UserID:     user_id,
+		BusinessID: pgtype.UUID{Bytes: bId, Valid: true},
+		CreatedAt:  pgtype.Timestamptz{Time: params.CreatedAt, Valid: !params.CreatedAt.IsZero()},
 	})
 
 	if err != nil {
@@ -549,7 +565,7 @@ func (h *Handler) DeleteInvoice(c echo.Context) error {
 	business_id, err := uuid.Parse(c.QueryParam("business_id"))
 	if err != nil {
 		h.Logger.InfoContext(ctx, "unable to parse invalid business id", "Details", map[string]any{
-			"Location":   handler,
+			"Location":    handler,
 			"business_id": business_id,
 		})
 
@@ -564,11 +580,10 @@ func (h *Handler) DeleteInvoice(c echo.Context) error {
 
 		return utils.ErrorResponse(c, http.StatusBadRequest, "and error occured", err.Error())
 	}
-	
 
 	err = h.DB.DeleteInvoice(ctx, database.DeleteInvoiceParams{
-		ID:         invoice_id,
-		UserID:     user_id,
+		ID:     invoice_id,
+		UserID: user_id,
 		BusinessID: pgtype.UUID{
 			Bytes: business_id,
 			Valid: true,
@@ -751,18 +766,17 @@ func (h *Handler) UnArchiveInvoice(c echo.Context) error {
 	return utils.SuccessResponse(c, http.StatusAccepted, "Operation Successful", nil, nil)
 }
 
-
-func(h *Handler) SendDueDateReminder(c echo.Context) error{
+func (h *Handler) SendDueDateReminder(c echo.Context) error {
 	handler := "SendDueDateReminder"
 	ctx := c.Request().Context()
 
-	type jsonBody struct{
-		CustomerEmail 	string 				`json:"customer_email" validate:"required,email_regex"`
-		CustomerName    string             	`json:"customer_name" validate:"required"`
-		DueDate         string             	`json:"due_date"`
-		BusinessName 	string 				`json:"business_name" validate:"required"`
-		Amount 			string 				`json:"total_amount" validate:"required"`
-		InvoiceNumber 	string 				`json:"invoice_number" validate:"required"`
+	type jsonBody struct {
+		CustomerEmail string `json:"customer_email" validate:"required,email_regex"`
+		CustomerName  string `json:"customer_name" validate:"required"`
+		DueDate       string `json:"due_date"`
+		BusinessName  string `json:"business_name" validate:"required"`
+		Amount        string `json:"total_amount" validate:"required"`
+		InvoiceNumber string `json:"invoice_number" validate:"required"`
 	}
 
 	userId, err := uuid.Parse(c.Get(utils.UserIdKey).(string))
@@ -813,28 +827,28 @@ func(h *Handler) SendDueDateReminder(c echo.Context) error{
 	if err != nil {
 		statusCode, msg := utils.ParseDbError(err)
 		h.Logger.ErrorContext(ctx, "[ERROR]: An error occured while fetching invoice link", "details:", map[string]any{
-			"db_error": msg,
-			"error": err,
-			"user_id": userId,
+			"db_error":      msg,
+			"error":         err,
+			"user_id":       userId,
 			"business name": params.BusinessName,
-			"Location": handler,			
+			"Location":      handler,
 		})
 		return utils.ErrorResponse(c, statusCode, "An error occured", http.StatusText(statusCode))
 	}
 
 	emailBody := mailer.InvoiceDueDateReminder(params.CustomerName, params.InvoiceNumber,
-											params.DueDate, params.Amount, params.BusinessName, invoice_url)
+		params.DueDate, params.Amount, params.BusinessName, invoice_url)
 	err = h.Mailer.SendMailWithBrevo(ctx, params.CustomerEmail, params.CustomerName,
-												 "Invoice Due Date Reminder", emailBody)
+		"Invoice Due Date Reminder", emailBody)
 	if err != nil {
 		h.Logger.ErrorContext(ctx, "An error occured while sending an invoice due date reminder mail",
 			"Error Details", map[string]any{
-				"Handler": handler,
-				"Error":   err,
-				"user_id": userId,
+				"Handler":       handler,
+				"Error":         err,
+				"user_id":       userId,
 				"business name": params.BusinessName,
-				"Location": handler,
-				"TO": params.CustomerEmail,
+				"Location":      handler,
+				"TO":            params.CustomerEmail,
 			},
 		)
 		return utils.ErrorResponse(c, http.StatusInternalServerError, "An internal Server Error occued...Please try again", "Internal Server Error")
@@ -842,62 +856,65 @@ func(h *Handler) SendDueDateReminder(c echo.Context) error{
 
 	h.Logger.InfoContext(ctx, "Invoice reminder mail sent successfully",
 		"Details", map[string]any{
-			"user_id": userId,
-				"business name": params.BusinessName,
-				"Location": handler,
-				"TO": params.CustomerEmail,
+			"user_id":       userId,
+			"business name": params.BusinessName,
+			"Location":      handler,
+			"TO":            params.CustomerEmail,
 		})
 	return utils.SuccessResponse(c, 200, "Reminder Successfully sent", nil, nil)
 }
 
 func (h *Handler) GetInvoiceByIdPublic(c echo.Context) error {
-    handler := "GetInvoiceByIdPublic"
-    ctx := c.Request().Context()
+	handler := "GetInvoiceByIdPublic"
+	ctx := c.Request().Context()
 
-    invoice_id := c.Param("id")
-    receivedSig := c.QueryParam("sig") 
+	invoice_id := c.Param("id")
+	receivedSig := c.QueryParam("sig")
 
-    if invoice_id == "" || receivedSig == "" {
-        h.Logger.InfoContext(ctx, "Missing invoice id or signature", "Details", map[string]any{
-            "Location": handler,
-        })
-        return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid invoice request", http.StatusText(http.StatusBadRequest))
-    }
+	if invoice_id == "" || receivedSig == "" {
+		h.Logger.InfoContext(ctx, "Missing invoice id or signature", "Details", map[string]any{
+			"Location": handler,
+		})
+		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid invoice request", http.StatusText(http.StatusBadRequest))
+	}
 
-    decoded_bytes, err := base64.RawURLEncoding.DecodeString(invoice_id)
-    if err != nil {
-        h.Logger.WarnContext(ctx, "Error decoding invoice id", "details:", map[string]any{"Location": handler})
-        return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid invoice link", http.StatusText(http.StatusBadRequest))
-    }
-    decoded_id_str := string(decoded_bytes)
+	decoded_bytes, err := base64.RawURLEncoding.DecodeString(invoice_id)
+	if err != nil {
+		h.Logger.WarnContext(ctx, "Error decoding invoice id", "details:", map[string]any{"Location": handler})
+		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid invoice link", http.StatusText(http.StatusBadRequest))
+	}
+	decoded_id_str := string(decoded_bytes)
 
-    if !utils.ConfirmHashedSignature(decoded_id_str, receivedSig) {
-        h.Logger.WarnContext(ctx, "Signature verification failed", "details:", map[string]any{
-            "Location": handler,
-            "invoice_id": decoded_id_str,
-        })
-        return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid signature token", http.StatusText(http.StatusBadRequest))
-    }
+	if !utils.ConfirmHashedSignature(decoded_id_str, receivedSig) {
+		h.Logger.WarnContext(ctx, "Signature verification failed", "details:", map[string]any{
+			"Location":   handler,
+			"invoice_id": decoded_id_str,
+		})
+		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid signature token", http.StatusText(http.StatusBadRequest))
+	}
 
-    id, err := uuid.Parse(decoded_id_str)
-    if err != nil {
-        return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid identifier format", err.Error())
-    }
+	id, err := uuid.Parse(decoded_id_str)
+	if err != nil {
+		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid identifier format", err.Error())
+	}
 
-    invoice, err := h.DB.GetInvoiceById(ctx, id)
-    if err != nil {
-        statusCode, msg := utils.ParseDbError(err)
-        return utils.ErrorResponse(c, statusCode, "An error occurred", msg)
-    }
-
-	policies, err := h.DB.GetUserPolicies(ctx, invoice.UserID)
+	invoice, err := h.DB.GetInvoiceById(ctx, id)
 	if err != nil {
 		statusCode, msg := utils.ParseDbError(err)
 		return utils.ErrorResponse(c, statusCode, "An error occurred", msg)
 	}
 
-    return utils.SuccessResponse(c, http.StatusOK, "Invoice fetched successfully", map[string]any{
-		"invoice": invoice,
+	policies, err := h.DB.GetUserPolicies(ctx, database.GetUserPoliciesParams{
+		BusinessID: invoice.BusinessID,
+		UserID:     invoice.UserID,
+	})
+	if err != nil {
+		statusCode, msg := utils.ParseDbError(err)
+		return utils.ErrorResponse(c, statusCode, "An error occurred", msg)
+	}
+
+	return utils.SuccessResponse(c, http.StatusOK, "Invoice fetched successfully", map[string]any{
+		"invoice":  invoice,
 		"policies": policies,
 	}, nil)
 }

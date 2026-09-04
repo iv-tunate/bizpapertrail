@@ -179,7 +179,8 @@ func (h *Handler) GetUserReceipts(c echo.Context) error {
 	ctx := c.Request().Context()
 
 	type queryParams struct {
-		CreatedAt time.Time `query:"created_at"`
+		CreatedAt  time.Time `query:"created_at"`
+		BusinessID string    `query:"business_id" validate:"required"`
 	}
 
 	params := &queryParams{}
@@ -190,6 +191,12 @@ func (h *Handler) GetUserReceipts(c echo.Context) error {
 			"Error(s)": err,
 		})
 		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid or missing query params. Check and try again", err)
+	}
+
+	bId, err := uuid.Parse(params.BusinessID)
+	if err != nil {
+		h.Logger.ErrorContext(ctx, "[ERROR]: Failed to parse business id", "handler", handler, "error", err)
+		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid business ID format", nil)
 	}
 
 	if params.CreatedAt.IsZero() {
@@ -207,7 +214,7 @@ func (h *Handler) GetUserReceipts(c echo.Context) error {
 	}
 
 	receipts, err := h.DB.GetReceipts(ctx, database.GetReceiptsParams{
-		UserID:          user_id,
+		BusinessID:      pgtype.UUID{Bytes: bId, Valid: true},
 		ReceiptIssuedAt: pgtype.Timestamptz{Time: params.CreatedAt, Valid: !params.CreatedAt.IsZero()},
 	})
 
@@ -223,8 +230,9 @@ func (h *Handler) GetUserReceipts(c echo.Context) error {
 
 	h.Logger.InfoContext(ctx, "User receipts fetched successfully",
 		"Details", map[string]any{
-			"Handler": handler,
-			"user_id": user_id,
+			"Handler":     handler,
+			"user_id":     user_id,
+			"business_id": bId,
 		})
 	return utils.SuccessResponse(c, http.StatusOK, "Operation Successful", receipts, nil)
 }
@@ -234,7 +242,8 @@ func (h *Handler) GetArchivedUserReceipts(c echo.Context) error {
 	ctx := c.Request().Context()
 
 	type queryParams struct {
-		CreatedAt time.Time `query:"created_at"`
+		CreatedAt  time.Time `query:"created_at"`
+		BusinessID string    `query:"business_id" validate:"required"`
 	}
 
 	params := &queryParams{}
@@ -245,6 +254,12 @@ func (h *Handler) GetArchivedUserReceipts(c echo.Context) error {
 			"Error(s)": err,
 		})
 		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid or missing query params. Check and try again", err)
+	}
+
+	bId, err := uuid.Parse(params.BusinessID)
+	if err != nil {
+		h.Logger.ErrorContext(ctx, "[ERROR]: Failed to parse business id", "handler", handler, "error", err)
+		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid business ID format", nil)
 	}
 
 	if params.CreatedAt.IsZero() {
@@ -262,7 +277,7 @@ func (h *Handler) GetArchivedUserReceipts(c echo.Context) error {
 	}
 
 	receipts, err := h.DB.GetArchivedReceipts(ctx, database.GetArchivedReceiptsParams{
-		UserID:          user_id,
+		BusinessID:      pgtype.UUID{Bytes: bId, Valid: true},
 		ReceiptIssuedAt: pgtype.Timestamptz{Time: params.CreatedAt, Valid: !params.CreatedAt.IsZero()},
 	})
 
@@ -277,8 +292,9 @@ func (h *Handler) GetArchivedUserReceipts(c echo.Context) error {
 	}
 	h.Logger.InfoContext(ctx, "Archived User receipts fetched successfully",
 		"Details", map[string]any{
-			"Handler": handler,
-			"user_id": user_id,
+			"Handler":     handler,
+			"user_id":     user_id,
+			"business_id": bId,
 		})
 	return utils.SuccessResponse(c, http.StatusOK, "Operation Successful", receipts, nil)
 }

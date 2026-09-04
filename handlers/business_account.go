@@ -25,7 +25,7 @@ func (h *Handler) AddBusinessAccount(c echo.Context) error {
 
 	user, err := h.DB.CheckPremiumStatus(ctx, userId)
 
-	if !user{
+	if !user {
 		h.Logger.InfoContext(ctx, "User without premium subscription tried to access")
 		return utils.ErrorResponse(c, 403, "Upgrade to premium to access this resource", http.StatusText(403))
 	}
@@ -40,31 +40,31 @@ func (h *Handler) AddBusinessAccount(c echo.Context) error {
 		return utils.ErrorResponse(c, http.StatusBadRequest, "An Error occured", http.StatusBadRequest)
 	}
 
-	 err = h.DB.AddBusinessAccount(ctx, database.AddBusinessAccountParams{
-		UserID: userId,
+	err = h.DB.AddBusinessAccount(ctx, database.AddBusinessAccountParams{
+		UserID:       userId,
 		BusinessName: reqBody.BusinessName,
 	})
 
-	if err != nil{
+	if err != nil {
 		statusCode, msg := utils.ParseDbError(err)
 		h.Logger.ErrorContext(ctx, "failed to add business account", "error", err, "Handler:", handler)
 		return utils.ErrorResponse(c, statusCode, msg, map[string]any{
-			"message":msg, 
-			"error":err,
+			"message": msg,
+			"error":   err,
 			"handler": handler,
-			"user_id":userId,
+			"user_id": userId,
 		})
 	}
 
 	h.Logger.InfoContext(ctx, "Business account added successfully", "Details", map[string]any{
-		"Location": handler,
-		"UserId":   userId,
-		"BusinessName": reqBody.BusinessName, 
+		"Location":     handler,
+		"UserId":       userId,
+		"BusinessName": reqBody.BusinessName,
 	})
 	return utils.SuccessResponse(c, http.StatusOK, "Business account added successfully", 200, nil)
 }
 
-func (h *Handler) GetUserBusinesses(c echo.Context) error{
+func (h *Handler) GetUserBusinesses(c echo.Context) error {
 	handler := "GetUserBusinesses"
 	ctx := c.Request().Context()
 
@@ -78,40 +78,42 @@ func (h *Handler) GetUserBusinesses(c echo.Context) error{
 	}
 
 	premium, err := h.DB.CheckPremiumStatus(ctx, userId)
-	if err != nil{
+	if err != nil {
 		statusCode, msg := utils.ParseDbError(err)
 		h.Logger.ErrorContext(ctx, "An error occured while checking user's premium status", "Details", map[string]any{
-			"err": err,
-			"code": statusCode,
+			"err":     err,
+			"code":    statusCode,
 			"message": msg,
 			"handler": handler,
-			"user_id":userId,
+			"user_id": userId,
 		})
 
-		return  utils.ErrorResponse(c, statusCode, msg, nil)
+		return utils.ErrorResponse(c, statusCode, msg, nil)
 	}
 	businesses, err := h.DB.GetUserBusinesses(ctx, userId)
 
-	if err != nil{
+	if err != nil {
 		statusCode, msg := utils.ParseDbError(err)
 		h.Logger.ErrorContext(ctx, "An error occured while retrieving user businessess", "Details", map[string]any{
-			"err": err,
-			"code": statusCode,
+			"err":     err,
+			"code":    statusCode,
 			"message": msg,
 			"handler": handler,
-			"user_id":userId,
+			"user_id": userId,
 		})
 	}
 
-	if !premium{
-		return  utils.SuccessResponse(c, 200, "Business account retrieved successfully", businesses[0], nil)
+	if !premium {
+		if len(businesses) > 0 {
+			return utils.SuccessResponse(c, 200, "Business account retrieved successfully", businesses[:1], nil)
+		}
+		return utils.SuccessResponse(c, 200, "Business account retrieved successfully", businesses, nil)
 	}
 
-	return  utils.SuccessResponse(c, 200, "Business accounts retrieved successfully", businesses, nil)
+	return utils.SuccessResponse(c, 200, "Business accounts retrieved successfully", businesses, nil)
 }
 
-
-func (h *Handler) GetBusinessAccount(c echo.Context) error{
+func (h *Handler) GetBusinessAccount(c echo.Context) error {
 	handler := "GetUserBusinesses"
 	ctx := c.Request().Context()
 
@@ -131,26 +133,26 @@ func (h *Handler) GetBusinessAccount(c echo.Context) error{
 	}
 
 	business, err := h.DB.GetBusinessDetail(ctx, database.GetBusinessDetailParams{
-		ID: business_id,
+		ID:     business_id,
 		UserID: userId,
 	})
 
-	if err != nil{
+	if err != nil {
 		statusCode, msg := utils.ParseDbError(err)
 		h.Logger.ErrorContext(ctx, "An error occured while retrieving user business", "Details", map[string]any{
-			"err": err,
-			"code": statusCode,
+			"err":     err,
+			"code":    statusCode,
 			"message": msg,
 			"handler": handler,
-			"user_id":userId,
+			"user_id": userId,
 		})
 		return utils.ErrorResponse(c, statusCode, msg, "An error occured")
 	}
 
-	return  utils.SuccessResponse(c, 200, "Operation Successful", business, nil)
+	return utils.SuccessResponse(c, 200, "Operation Successful", business, nil)
 }
 
-func (h *Handler) UpdateBusinessAccount(c echo.Context) error{
+func (h *Handler) UpdateBusinessAccount(c echo.Context) error {
 	handler := "UpdateBusinessAccount"
 	ctx := c.Request().Context()
 
@@ -171,41 +173,41 @@ func (h *Handler) UpdateBusinessAccount(c echo.Context) error{
 
 	type BusinessAccountRequest struct {
 		BusinessName string `json:"business_name" validate:"required"`
-		Logo string `json:"logo_url" validate:"required"`
+		Logo         string `json:"logo_url" validate:"required"`
 	}
 
 	reqBody := &BusinessAccountRequest{}
-	
+
 	if err := BindAndValidate(c, reqBody); err != nil {
 		h.Logger.ErrorContext(ctx, "bind failed", "error", err, "Handler:", handler)
 		return utils.ErrorResponse(c, http.StatusBadRequest, "An Error occured", http.StatusBadRequest)
 	}
 	err = h.DB.UpdateBusinessAccount(ctx, database.UpdateBusinessAccountParams{
-		ID: business_id,
+		ID:           business_id,
 		BusinessName: reqBody.BusinessName,
-		LogoUrl: reqBody.Logo,
+		LogoUrl:      reqBody.Logo,
 	})
 
-	if err != nil{
+	if err != nil {
 		statusCode, msg := utils.ParseDbError(err)
 		h.Logger.ErrorContext(ctx, "An error occured while updating user business account", "Details", map[string]any{
-			"err": err,
-			"code": statusCode,
+			"err":     err,
+			"code":    statusCode,
 			"message": msg,
 			"handler": handler,
-			"user_id":userId,
+			"user_id": userId,
 		})
 		return utils.ErrorResponse(c, statusCode, msg, "An error occured")
 	}
 
 	h.Logger.InfoContext(ctx, "User business account updated successfully", "Details:", map[string]any{
-		"business_id" : business_id,
-		"user_id" : userId,
+		"business_id": business_id,
+		"user_id":     userId,
 	})
-	return  utils.SuccessResponse(c, 200, "Operation Successful", nil, nil)
+	return utils.SuccessResponse(c, 200, "Operation Successful", nil, nil)
 }
 
-func (h *Handler) DeleteBusinessAccount(c echo.Context) error{
+func (h *Handler) DeleteBusinessAccount(c echo.Context) error {
 	handler := "UpdateBusinessAccount"
 	ctx := c.Request().Context()
 
@@ -225,27 +227,27 @@ func (h *Handler) DeleteBusinessAccount(c echo.Context) error{
 	}
 
 	err = h.DB.DeleteBusinessAccount(ctx, database.DeleteBusinessAccountParams{
-		ID: business_id,
+		ID:     business_id,
 		UserID: userId,
 	})
 
-	if err != nil{
+	if err != nil {
 		statusCode, msg := utils.ParseDbError(err)
 		h.Logger.ErrorContext(ctx, "An error occured while deleting business account", "Details", map[string]any{
-			"err": err,
-			"code": statusCode,
-			"message": msg,
-			"handler": handler,
-			"user_id":userId,
-			"business_id":business_id,
+			"err":         err,
+			"code":        statusCode,
+			"message":     msg,
+			"handler":     handler,
+			"user_id":     userId,
+			"business_id": business_id,
 		})
 		return utils.ErrorResponse(c, statusCode, msg, "An error occured")
 	}
 
 	h.Logger.InfoContext(ctx, "Business account successfully deleted", "Detail:", map[string]any{
-		"user_id": userId,
+		"user_id":             userId,
 		"business_id_deleted": business_id,
-		"handler": handler,
+		"handler":             handler,
 	})
 	return utils.SuccessResponse(c, 200, "Operation successful", nil, nil)
 }

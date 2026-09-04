@@ -168,14 +168,20 @@ func (q *Queries) GetPolicyByID(ctx context.Context, id uuid.UUID) (Policy, erro
 }
 
 const getUserPolicies = `-- name: GetUserPolicies :many
-SELECT p.id, p.title, p.description, p.category, p.created_at, p.updated_at FROM policies p
-INNER JOIN user_policies up ON up.policy_id = p.id AND up.business_id = p.business_id
-WHERE up.user_id = $1
-ORDER BY category
+SELECT p.id, p.title, p.description, p.category, p.created_at, p.updated_at
+FROM policies p
+INNER JOIN user_policies up ON up.policy_id = p.id
+WHERE up.user_id = $1 AND up.business_id = $2
+ORDER BY p.category
 `
 
-func (q *Queries) GetUserPolicies(ctx context.Context, userID uuid.UUID) ([]Policy, error) {
-	rows, err := q.db.Query(ctx, getUserPolicies, userID)
+type GetUserPoliciesParams struct {
+	UserID     uuid.UUID   `json:"user_id"`
+	BusinessID pgtype.UUID `json:"business_id"`
+}
+
+func (q *Queries) GetUserPolicies(ctx context.Context, arg GetUserPoliciesParams) ([]Policy, error) {
+	rows, err := q.db.Query(ctx, getUserPolicies, arg.UserID, arg.BusinessID)
 	if err != nil {
 		return nil, err
 	}

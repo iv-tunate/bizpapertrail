@@ -13,9 +13,9 @@ import (
 	"github.com/iv-tunate/bizpapertrail/internal/models"
 	"github.com/iv-tunate/bizpapertrail/internal/utils"
 	"github.com/iv-tunate/bizpapertrail/internal/utils/mailer"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jellydator/ttlcache/v3"
 	"github.com/labstack/echo"
-	"github.com/jackc/pgx/v5/pgtype"
 	"golang.org/x/crypto/bcrypt"
 	"golang.org/x/text/cases"
 	"golang.org/x/text/language"
@@ -79,26 +79,27 @@ func (h *Handler) RegisterAdmin(c echo.Context) error {
 	caser := cases.Title(language.English, cases.NoLower)
 
 	userRow, err := qtx.CreateUser(ctx, database.CreateUserParams{
-		Name:         caser.String(*params.Name),
-		Email:        strings.ToLower(*params.Email),
-		PhoneNumber:  *params.PhoneNumber,
-		IsAdmin:      true,
-		Password:     password,
+		Name:        caser.String(*params.Name),
+		Email:       strings.ToLower(*params.Email),
+		PhoneNumber: *params.PhoneNumber,
+		IsAdmin:     true,
+		Password:    password,
 	})
 
 	if err != nil {
 		statusCode, msg := utils.ParseDbError(err)
-		h.Logger.ErrorContext(ctx, "[ERROR]: An error occured:", "db_error", msg, "email_attempted", *params.Email)
+		h.Logger.ErrorContext(ctx, "[ERROR]: An error occured:", "err", err.Error(), "db_error", msg, "email_attempted", *params.Email, "step", "CreateUser")
 		return utils.ErrorResponse(c, statusCode, msg, http.StatusText(statusCode))
 	}
 
 	err = qtx.AddBusinessAccount(ctx, database.AddBusinessAccountParams{
 		UserID:       userRow.ID,
 		BusinessName: strings.ToUpper(*params.BusinessName),
+		LogoUrl:      "none",
 	})
 	if err != nil {
 		statusCode, msg := utils.ParseDbError(err)
-		h.Logger.ErrorContext(ctx, "[ERROR]: An error occured:", "db_error", msg, "email_attempted", *params.Email)
+		h.Logger.ErrorContext(ctx, "[ERROR]: An error occured:", "db_error", err.Error(), "email_attempted", *params.Email, "step", "AddBusinessAccount")
 		return utils.ErrorResponse(c, statusCode, msg, http.StatusText(statusCode))
 	}
 
@@ -200,11 +201,11 @@ func (h *Handler) RegisterUser(c echo.Context) error {
 	password := string(hashedPassword)
 	caser := cases.Title(language.English, cases.NoLower)
 	userRow, err := qtx.CreateUser(ctx, database.CreateUserParams{
-		Name:         caser.String(*params.Name),
-		Email:        strings.ToLower(*params.Email),
-		PhoneNumber:  *params.PhoneNumber,
-		IsAdmin:      false,
-		Password:     password,
+		Name:        caser.String(*params.Name),
+		Email:       strings.ToLower(*params.Email),
+		PhoneNumber: *params.PhoneNumber,
+		IsAdmin:     false,
+		Password:    password,
 	})
 
 	if err != nil {
@@ -216,6 +217,7 @@ func (h *Handler) RegisterUser(c echo.Context) error {
 	err = qtx.AddBusinessAccount(ctx, database.AddBusinessAccountParams{
 		UserID:       userRow.ID,
 		BusinessName: strings.ToUpper(*params.BusinessName),
+		LogoUrl:      "none",
 	})
 	if err != nil {
 		statusCode, msg := utils.ParseDbError(err)
@@ -382,7 +384,7 @@ func (h *Handler) VerifyUser(c echo.Context) error {
 		}
 
 		deviceItem := cache.StringCache.Get(deviceCacheKey)
-        if deviceItem != nil {
+		if deviceItem != nil {
 			err = qtx.UpdateLastLoginDevice(ctx, database.UpdateLastLoginDeviceParams{
 				Email:           strings.ToLower(userRow.Email),
 				LastLoginDevice: strings.ToLower(deviceItem.Value()),
@@ -397,7 +399,7 @@ func (h *Handler) VerifyUser(c echo.Context) error {
 				)
 				return utils.ErrorResponse(c, http.StatusInternalServerError, "An internal Server Error occued...Please try again", "Internal Server Error")
 			}
-        }
+		}
 		userid = userRow.ID.String()
 		email = userRow.Email
 		role = utils.Tenary(userRow.IsAdmin, "Admin", "User")
@@ -709,7 +711,7 @@ func (h *Handler) AddLogoUrl(c echo.Context) error {
 
 	url, err := h.DB.AddLogoUrl(ctx, database.AddLogoUrlParams{
 		ID:      business_id,
-		UserID: userId,
+		UserID:  userId,
 		LogoUrl: params.LogoUrl,
 	})
 
@@ -748,7 +750,7 @@ func (h *Handler) RemoveLogoUrl(c echo.Context) error {
 	}
 	err = h.DB.RemoveLogoUrl(ctx, database.RemoveLogoUrlParams{
 		UserID: userId,
-		ID: business_id,
+		ID:     business_id,
 	})
 	if err != nil {
 		statusCode, msg := utils.ParseDbError(err)
@@ -783,7 +785,7 @@ func (h *Handler) GetLogoUrl(c echo.Context) error {
 		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid business ID format", nil)
 	}
 	url, err := h.DB.GetLogoUrl(ctx, database.GetLogoUrlParams{
-		ID: business_id,
+		ID:     business_id,
 		UserID: userId,
 	})
 	if err != nil {

@@ -96,19 +96,19 @@ func (q *Queries) DeleteReceipt(ctx context.Context, arg DeleteReceiptParams) (u
 
 const getArchivedReceipts = `-- name: GetArchivedReceipts :many
 SELECT receipt_id, amount_paid, payment_method, payment_date, receipt_notes, receipt_issued_at, customer_email, customer_name, customer_phone, user_id, business_name, business_id, discount, tax, delivery_address, po_number, invoice_number, invoice_notes, items, currency, archived, archived_at, receipt_generated FROM receipt_with_items
-WHERE user_id = $1 
+WHERE business_id = $1
 AND receipt_issued_at < $2 
 AND archived = TRUE
 ORDER BY receipt_issued_at DESC LIMIT 30
 `
 
 type GetArchivedReceiptsParams struct {
-	UserID          uuid.UUID          `json:"user_id"`
+	BusinessID      pgtype.UUID        `json:"business_id"`
 	ReceiptIssuedAt pgtype.Timestamptz `json:"receipt_issued_at"`
 }
 
 func (q *Queries) GetArchivedReceipts(ctx context.Context, arg GetArchivedReceiptsParams) ([]ReceiptWithItem, error) {
-	rows, err := q.db.Query(ctx, getArchivedReceipts, arg.UserID, arg.ReceiptIssuedAt)
+	rows, err := q.db.Query(ctx, getArchivedReceipts, arg.BusinessID, arg.ReceiptIssuedAt)
 	if err != nil {
 		return nil, err
 	}
@@ -193,7 +193,7 @@ func (q *Queries) GetReceiptByID(ctx context.Context, arg GetReceiptByIDParams) 
 
 const getReceipts = `-- name: GetReceipts :many
 SELECT receipt_id, amount_paid, payment_method, payment_date, receipt_notes, receipt_issued_at, customer_email, customer_name, customer_phone, user_id, business_name, business_id, discount, tax, delivery_address, po_number, invoice_number, invoice_notes, items, currency, archived, archived_at, receipt_generated FROM receipt_with_items
-WHERE user_id = $1 
+WHERE business_id = $1
 AND receipt_issued_at < $2 
 AND archived = FALSE
 ORDER BY receipt_issued_at DESC 
@@ -201,12 +201,12 @@ LIMIT 30
 `
 
 type GetReceiptsParams struct {
-	UserID          uuid.UUID          `json:"user_id"`
+	BusinessID      pgtype.UUID        `json:"business_id"`
 	ReceiptIssuedAt pgtype.Timestamptz `json:"receipt_issued_at"`
 }
 
 func (q *Queries) GetReceipts(ctx context.Context, arg GetReceiptsParams) ([]ReceiptWithItem, error) {
-	rows, err := q.db.Query(ctx, getReceipts, arg.UserID, arg.ReceiptIssuedAt)
+	rows, err := q.db.Query(ctx, getReceipts, arg.BusinessID, arg.ReceiptIssuedAt)
 	if err != nil {
 		return nil, err
 	}

@@ -42,6 +42,17 @@ type BusinessAccount struct {
 	LogoUrl      string             `json:"logo_url"`
 }
 
+type CustomPolicy struct {
+	ID          uuid.UUID          `json:"id"`
+	Title       string             `json:"title"`
+	Description string             `json:"description"`
+	UserID      uuid.UUID          `json:"user_id"`
+	BusinessID  uuid.UUID          `json:"business_id"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
+	IsGlobal    pgtype.Bool        `json:"is_global"`
+}
+
 type InvoiceWithItem struct {
 	InvoiceID        uuid.UUID          `json:"invoice_id"`
 	UserID           uuid.UUID          `json:"user_id"`

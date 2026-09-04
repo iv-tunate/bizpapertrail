@@ -209,7 +209,7 @@ SELECT
   AND i.status != 'paid' AND i.status != 'cancelled'
   AND i.due_date >= NOW() - INTERVAL '1 day'
   AND i.customer_email IS NOT NULL AND i.customer_email != ''
-  GROUP BY i.id
+  GROUP BY i.id, ba.id, ba.business_name
   ORDER BY i.due_date ASC
 `
 
@@ -318,7 +318,7 @@ SELECT
   AND i.due_date <= NOW() + INTERVAL '1 day'
   AND i.customer_email IS NOT NULL 
   AND i.customer_email != ''
-  GROUP BY i.id
+  GROUP BY i.id, ba.id, ba.business_name
   ORDER BY i.due_date ASC
 `
 

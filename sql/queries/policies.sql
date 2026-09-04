@@ -33,10 +33,11 @@ WHERE id = $1
 RETURNING *;
 
 -- name: GetUserPolicies :many
-SELECT p.* FROM policies p
-INNER JOIN user_policies up ON up.policy_id = p.id AND up.business_id = p.business_id
-WHERE up.user_id = $1
-ORDER BY category;
+SELECT p.id, p.title, p.description, p.category, p.created_at, p.updated_at
+FROM policies p
+INNER JOIN user_policies up ON up.policy_id = p.id
+WHERE up.user_id = $1 AND up.business_id = $2
+ORDER BY p.category;
 
 -- name: AddUserPolicy :one
 INSERT INTO user_policies(user_id, business_id, policy_id)

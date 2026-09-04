@@ -31,6 +31,7 @@ type CreateInvoiceRequest struct {
 }
 
 type UpdateInvoiceRequest struct {
+	BusinessID      uuid.UUID          `json:"business_id" validate:"required"`
 	CustomerName    string             `json:"customer_name" validate:"required"`
 	CustomerPhone   string             `json:"customer_phone" validate:"required"`
 	CustomerEmail   *string            `json:"customer_email,omitempty" validate:"omitempty,email"`

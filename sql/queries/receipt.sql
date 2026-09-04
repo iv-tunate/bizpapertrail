@@ -17,7 +17,7 @@ WHERE id = $1 AND user_id = $2;
 
 -- name: GetReceipts :many
 SELECT * FROM receipt_with_items
-WHERE user_id = $1 
+WHERE business_id = $1
 AND receipt_issued_at < $2 
 AND archived = FALSE
 ORDER BY receipt_issued_at DESC 
@@ -25,7 +25,7 @@ LIMIT 30;
 
 -- name: GetArchivedReceipts :many
 SELECT * FROM receipt_with_items
-WHERE user_id = $1 
+WHERE business_id = $1
 AND receipt_issued_at < $2 
 AND archived = TRUE
 ORDER BY receipt_issued_at DESC LIMIT 30;
@@ -53,4 +53,4 @@ WHERE id = $1 AND user_id = $2;
 -- name: UnarchiveReceipt :exec
 UPDATE receipt
 SET archived = FALSE, archived_at = NULL, updated_at = NOW()
-WHERE id = $1 AND user_id = $2;
+WHERE id = $1 AND user_id = $2;

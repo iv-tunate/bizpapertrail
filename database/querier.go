@@ -29,11 +29,13 @@ type Querier interface {
 	CheckPremiumStatus(ctx context.Context, id uuid.UUID) (bool, error)
 	CheckPremiumType(ctx context.Context, userID uuid.UUID) (string, error)
 	CheckUserExistsViaEmail(ctx context.Context, email string) (bool, error)
+	CreateCustomPolicy(ctx context.Context, arg CreateCustomPolicyParams) (CustomPolicy, error)
 	CreateInvoice(ctx context.Context, arg CreateInvoiceParams) (uuid.UUID, error)
 	CreateReceipt(ctx context.Context, arg CreateReceiptParams) (uuid.UUID, error)
 	CreateUser(ctx context.Context, arg CreateUserParams) (CreateUserRow, error)
 	CreateUserSubscription(ctx context.Context, arg CreateUserSubscriptionParams) (UserSubscription, error)
 	DeleteBusinessAccount(ctx context.Context, arg DeleteBusinessAccountParams) error
+	DeleteCustomPolicy(ctx context.Context, arg DeleteCustomPolicyParams) error
 	DeleteInvoice(ctx context.Context, arg DeleteInvoiceParams) error
 	DeleteInvoiceItems(ctx context.Context, invoiceID uuid.UUID) error
 	DeleteOldInvoicesBG(ctx context.Context) error
@@ -50,7 +52,9 @@ type Querier interface {
 	GetArchivedUserInvoices(ctx context.Context, arg GetArchivedUserInvoicesParams) ([]ArchivedInvoiceWithItem, error)
 	GetBusinessDetail(ctx context.Context, arg GetBusinessDetailParams) (BusinessAccount, error)
 	GetBusinessName(ctx context.Context, id uuid.UUID) (string, error)
+	GetCustomPoliciesByBusiness(ctx context.Context, arg GetCustomPoliciesByBusinessParams) ([]CustomPolicy, error)
 	GetDueInvoicesLink(ctx context.Context) ([]GetDueInvoicesLinkRow, error)
+	GetGlobalCustomPolicies(ctx context.Context, userID uuid.UUID) ([]CustomPolicy, error)
 	GetInvoiceById(ctx context.Context, invoiceID uuid.UUID) (InvoiceWithItem, error)
 	GetInvoiceLink(ctx context.Context, id uuid.UUID) (string, error)
 	GetInvoiceLinksDueOneDay(ctx context.Context) ([]GetInvoiceLinksDueOneDayRow, error)
@@ -73,7 +77,7 @@ type Querier interface {
 	GetUserEmail(ctx context.Context, id uuid.UUID) (string, error)
 	GetUserInvoices(ctx context.Context, arg GetUserInvoicesParams) ([]InvoiceWithItem, error)
 	GetUserLoginDetails(ctx context.Context, email string) (GetUserLoginDetailsRow, error)
-	GetUserPolicies(ctx context.Context, userID uuid.UUID) ([]Policy, error)
+	GetUserPolicies(ctx context.Context, arg GetUserPoliciesParams) ([]Policy, error)
 	GetUserPolicyIDs(ctx context.Context, arg GetUserPolicyIDsParams) ([]uuid.UUID, error)
 	GetUserSubscription(ctx context.Context, userID uuid.UUID) (UserSubscription, error)
 	RemoveLogoUrl(ctx context.Context, arg RemoveLogoUrlParams) error
@@ -84,6 +88,7 @@ type Querier interface {
 	UnblacklistUser(ctx context.Context, id uuid.UUID) (UnblacklistUserRow, error)
 	UpdateAllowDeleteStatus(ctx context.Context, arg UpdateAllowDeleteStatusParams) error
 	UpdateBusinessAccount(ctx context.Context, arg UpdateBusinessAccountParams) error
+	UpdateCustomPolicy(ctx context.Context, arg UpdateCustomPolicyParams) (CustomPolicy, error)
 	UpdateInvoice(ctx context.Context, arg UpdateInvoiceParams) (UpdateInvoiceRow, error)
 	UpdateInvoiceReceiptGenerationStatusFalse(ctx context.Context, arg UpdateInvoiceReceiptGenerationStatusFalseParams) error
 	UpdateInvoiceReceiptGenerationStatusTrue(ctx context.Context, arg UpdateInvoiceReceiptGenerationStatusTrueParams) error
