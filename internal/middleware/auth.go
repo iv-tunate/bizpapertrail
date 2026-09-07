@@ -69,53 +69,93 @@ func AdminMiddleWare(next echo.HandlerFunc) echo.HandlerFunc {
 	}
 }
 
-func PremiumMiddleware(next echo.HandlerFunc, h *handlers.Handler) echo.HandlerFunc {
-	return func(c echo.Context) error {
-		ctx := c.Request().Context()
-		middleware := "PremiumMiddleware"
+func PremiumMiddleware(h *handlers.Handler) echo.MiddlewareFunc {
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c echo.Context) error {
+			ctx := c.Request().Context()
+			middleware := "PremiumMiddleware"
 
-		userId, err := uuid.Parse(c.Get(utils.UserIdKey).(string))
-		if err != nil {
-			slog.ErrorContext(ctx, "Error parsing user ID", "Error", err, "Location", middleware)
-			return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid User ID", http.StatusText(http.StatusBadRequest))
-		}
-		premiumType, err := h.DB.CheckPremiumType(ctx, userId)
-		if err != nil {
-			slog.ErrorContext(ctx, "Error fetching user premium type", "Error", err, "Location", middleware)
-			return utils.ErrorResponse(c, http.StatusInternalServerError, "Internal Server Error", http.StatusText(http.StatusInternalServerError))
-		}
-		if premiumType != "premium" && premiumType != "premium-pro" {
-			slog.InfoContext(ctx, "Forbidden attempt to access premium resource by non-premium user", "Details", map[string]any{
-				"Location":    middleware,
-				"UserID":      userId,
-				"PremiumType": premiumType,
-			})
-			return utils.ErrorResponse(c, http.StatusForbidden, "Forbidden Access", http.StatusText(http.StatusForbidden))
-		}
+			userID, err := uuid.Parse(c.Get(utils.UserIdKey).(string))
+			if err != nil {
+				slog.ErrorContext(
+					ctx,
+					"Error parsing user ID",
+					"Error", err,
+					"Location", middleware,
+				)
 
-		return next(c)
+				return utils.ErrorResponse(
+					c,
+					http.StatusBadRequest,
+					"Invalid User ID",
+					http.StatusText(http.StatusBadRequest),
+				)
+			}
+
+			premiumType, err := h.DB.CheckPremiumType(ctx, userID)
+			if err != nil {
+				statusCode, msg := utils.ParseDbError(err)
+				slog.ErrorContext(
+					ctx,
+					"Error fetching user premium type",
+					"Error", err.Error(),
+					"Message", msg,
+					"StatusCode", statusCode,
+					"Location", middleware,
+				)
+
+				return utils.ErrorResponse(
+					c,
+					http.StatusForbidden,
+					"You are not authorized to access this resource",
+					http.StatusText(http.StatusForbidden),
+				)
+			}
+
+			if premiumType != "premium" && premiumType != "premium-pro" {
+				slog.InfoContext(
+					ctx,
+					"Forbidden attempt to access premium resource by non-premium user",
+					"Details",
+					map[string]any{
+						"Location":    middleware,
+						"UserID":      userID,
+						"PremiumType": premiumType,
+					},
+				)
+
+				return utils.ErrorResponse(
+					c,
+					http.StatusForbidden,
+					"Forbidden Access",
+					http.StatusText(http.StatusForbidden),
+				)
+			}
+
+			return next(c)
+		}
 	}
 }
 
-func PremiumProMiddleware(next echo.HandlerFunc, h *handlers.Handler) echo.HandlerFunc {
-	return func(c echo.Context) error {
-		ctx := c.Request().Context()
-		middleware := "PremiumProMiddleware"
+// func PremiumProMiddleware(next echo.HandlerFunc, h *handlers.Handler) echo.HandlerFunc {
+// 	return func(c echo.Context) error {
+// 		ctx := c.Request().Context()
+// 		middleware := "PremiumProMiddleware"
 
-		userId, err := uuid.Parse(c.Get(utils.UserIdKey).(string))
-		if err != nil {
-			slog.ErrorContext(ctx, "Error parsing user ID", "Error", err, "Location", middleware)
-			return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid User ID", http.StatusText(http.StatusBadRequest))
-		}
-		premiumType, err := h.DB.CheckPremiumType(ctx, userId)
-		if err != nil {
-			slog.ErrorContext(ctx, "Error fetching user premium type", "Error", err, "Location", middleware)
-			return utils.ErrorResponse(c, http.StatusInternalServerError, "Internal Server Error", http.StatusText(http.StatusInternalServerError))
-		}
-		if premiumType != "premium-pro" {
-			slog.InfoContext(ctx, "Forbidden attempt to access premium-pro resource by non-premium pro user")
-			return utils.ErrorResponse(c, http.StatusForbidden, "Forbidden Access", http.StatusText(http.StatusForbidden))
-		}
-		return next(c)
-	}
-}
+// 		userId, err := uuid.Parse(c.Get(utils.UserIdKey).(string))
+// 		if err != nil {
+// 			slog.ErrorContext(ctx, "Error parsing user ID", "Error", err, "Location", middleware)
+// 			return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid User ID", http.StatusText(http.StatusBadRequest))
+// 		}
+// 		premiumType, err := h.DB.CheckPremiumType(ctx, userId)
+// 		if err != nil {
+// 			slog.ErrorContext(ctx, "Error fetching user premium type", "Error", err, "Location", middleware)
+// 			return utils.ErrorResponse(c, http.StatusInternalServerError, "Internal Server Error", http.StatusText(http.StatusInternalServerError))
+// 		}
+// 		if premiumType != "premium-pro" {
+// 			slog.InfoContext(ctx, "Forbidden attempt to access premium-pro resource by non-premium pro user")
+// 			return utils.ErrorResponse(c, http.StatusForbidden, "Forbidden Access", http.StatusText(http.StatusForbidden))
+// 		}
+// 		return next(c)
+// 	}
+// }

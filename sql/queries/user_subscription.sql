@@ -43,4 +43,4 @@ SET status = 'cancelled', updated_at = NOW()
 WHERE provider_sub_id = $1;
 
 -- name: CheckPremiumType :one
-SELECT sub_type FROM user_subscriptions WHERE user_id = $1;
+SELECT sub_type FROM user_subscriptions WHERE user_id = $1 AND status = 'active' AND period_end > NOW();

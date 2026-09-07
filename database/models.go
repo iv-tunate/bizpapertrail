@@ -50,7 +50,16 @@ type CustomPolicy struct {
 	BusinessID  uuid.UUID          `json:"business_id"`
 	CreatedAt   pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
-	IsGlobal    pgtype.Bool        `json:"is_global"`
+}
+
+type Inventory struct {
+	ID         uuid.UUID          `json:"id"`
+	Name       string             `json:"name"`
+	Price      pgtype.Numeric     `json:"price"`
+	BusinessID uuid.UUID          `json:"business_id"`
+	UserID     uuid.UUID          `json:"user_id"`
+	CreatedAt  pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt  pgtype.Timestamptz `json:"updated_at"`
 }
 
 type InvoiceWithItem struct {

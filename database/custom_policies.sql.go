@@ -9,21 +9,19 @@ import (
 	"context"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const createCustomPolicy = `-- name: CreateCustomPolicy :one
-INSERT INTO custom_policies (title, description, user_id, business_id, is_global)
-VALUES ($1, $2, $3, $4, $5)
-RETURNING id, title, description, user_id, business_id, created_at, updated_at, is_global
+INSERT INTO custom_policies (title, description, user_id, business_id)
+VALUES ($1, $2, $3, $4)
+RETURNING id, title, description, user_id, business_id, created_at, updated_at
 `
 
 type CreateCustomPolicyParams struct {
-	Title       string      `json:"title"`
-	Description string      `json:"description"`
-	UserID      uuid.UUID   `json:"user_id"`
-	BusinessID  uuid.UUID   `json:"business_id"`
-	IsGlobal    pgtype.Bool `json:"is_global"`
+	Title       string    `json:"title"`
+	Description string    `json:"description"`
+	UserID      uuid.UUID `json:"user_id"`
+	BusinessID  uuid.UUID `json:"business_id"`
 }
 
 func (q *Queries) CreateCustomPolicy(ctx context.Context, arg CreateCustomPolicyParams) (CustomPolicy, error) {
@@ -32,7 +30,6 @@ func (q *Queries) CreateCustomPolicy(ctx context.Context, arg CreateCustomPolicy
 		arg.Description,
 		arg.UserID,
 		arg.BusinessID,
-		arg.IsGlobal,
 	)
 	var i CustomPolicy
 	err := row.Scan(
@@ -43,28 +40,28 @@ func (q *Queries) CreateCustomPolicy(ctx context.Context, arg CreateCustomPolicy
 		&i.BusinessID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
-		&i.IsGlobal,
 	)
 	return i, err
 }
 
 const deleteCustomPolicy = `-- name: DeleteCustomPolicy :exec
 DELETE FROM custom_policies
-WHERE id = $1 AND user_id = $2
+WHERE id = $1 AND user_id = $2 AND business_id = $3
 `
 
 type DeleteCustomPolicyParams struct {
-	ID     uuid.UUID `json:"id"`
-	UserID uuid.UUID `json:"user_id"`
+	ID         uuid.UUID `json:"id"`
+	UserID     uuid.UUID `json:"user_id"`
+	BusinessID uuid.UUID `json:"business_id"`
 }
 
 func (q *Queries) DeleteCustomPolicy(ctx context.Context, arg DeleteCustomPolicyParams) error {
-	_, err := q.db.Exec(ctx, deleteCustomPolicy, arg.ID, arg.UserID)
+	_, err := q.db.Exec(ctx, deleteCustomPolicy, arg.ID, arg.UserID, arg.BusinessID)
 	return err
 }
 
 const getCustomPoliciesByBusiness = `-- name: GetCustomPoliciesByBusiness :many
-SELECT id, title, description, user_id, business_id, created_at, updated_at, is_global FROM custom_policies
+SELECT id, title, description, user_id, business_id, created_at, updated_at FROM custom_policies
 WHERE user_id = $1 AND business_id = $2
 `
 
@@ -90,7 +87,6 @@ func (q *Queries) GetCustomPoliciesByBusiness(ctx context.Context, arg GetCustom
 			&i.BusinessID,
 			&i.CreatedAt,
 			&i.UpdatedAt,
-			&i.IsGlobal,
 		); err != nil {
 			return nil, err
 		}
@@ -102,9 +98,35 @@ func (q *Queries) GetCustomPoliciesByBusiness(ctx context.Context, arg GetCustom
 	return items, nil
 }
 
+const getCustomPolicyById = `-- name: GetCustomPolicyById :one
+SELECT id, title, description, user_id, business_id, created_at, updated_at FROM custom_policies
+WHERE id = $1 AND user_id = $2 AND business_id = $3
+`
+
+type GetCustomPolicyByIdParams struct {
+	ID         uuid.UUID `json:"id"`
+	UserID     uuid.UUID `json:"user_id"`
+	BusinessID uuid.UUID `json:"business_id"`
+}
+
+func (q *Queries) GetCustomPolicyById(ctx context.Context, arg GetCustomPolicyByIdParams) (CustomPolicy, error) {
+	row := q.db.QueryRow(ctx, getCustomPolicyById, arg.ID, arg.UserID, arg.BusinessID)
+	var i CustomPolicy
+	err := row.Scan(
+		&i.ID,
+		&i.Title,
+		&i.Description,
+		&i.UserID,
+		&i.BusinessID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getGlobalCustomPolicies = `-- name: GetGlobalCustomPolicies :many
-SELECT id, title, description, user_id, business_id, created_at, updated_at, is_global FROM custom_policies
-WHERE user_id = $1 AND is_global = true
+SELECT id, title, description, user_id, business_id, created_at, updated_at FROM custom_policies
+WHERE user_id = $1
 `
 
 func (q *Queries) GetGlobalCustomPolicies(ctx context.Context, userID uuid.UUID) ([]CustomPolicy, error) {
@@ -124,7 +146,6 @@ func (q *Queries) GetGlobalCustomPolicies(ctx context.Context, userID uuid.UUID)
 			&i.BusinessID,
 			&i.CreatedAt,
 			&i.UpdatedAt,
-			&i.IsGlobal,
 		); err != nil {
 			return nil, err
 		}
@@ -137,22 +158,21 @@ func (q *Queries) GetGlobalCustomPolicies(ctx context.Context, userID uuid.UUID)
 }
 
 const updateCustomPolicy = `-- name: UpdateCustomPolicy :one
-UPDATE custom_policies
+UPDATE custom_policies 
 SET 
-    title = COALESCE(NULLIF($3, ''), title),
-    description = COALESCE(NULLIF($4, ''), description),
-    is_global = COALESCE($5, is_global),
+    title = COALESCE(NULLIF($3::TEXT, ''), title),
+    description = COALESCE(NULLIF($4::TEXT, ''), description),
     updated_at = now()
-WHERE id = $1 AND user_id = $2
-RETURNING id, title, description, user_id, business_id, created_at, updated_at, is_global
+WHERE id = $1 AND user_id = $2 AND business_id = $5
+RETURNING id, title, description, user_id, business_id, created_at, updated_at
 `
 
 type UpdateCustomPolicyParams struct {
-	ID       uuid.UUID   `json:"id"`
-	UserID   uuid.UUID   `json:"user_id"`
-	Column3  interface{} `json:"column_3"`
-	Column4  interface{} `json:"column_4"`
-	IsGlobal pgtype.Bool `json:"is_global"`
+	ID         uuid.UUID `json:"id"`
+	UserID     uuid.UUID `json:"user_id"`
+	Column3    string    `json:"column_3"`
+	Column4    string    `json:"column_4"`
+	BusinessID uuid.UUID `json:"business_id"`
 }
 
 func (q *Queries) UpdateCustomPolicy(ctx context.Context, arg UpdateCustomPolicyParams) (CustomPolicy, error) {
@@ -161,7 +181,7 @@ func (q *Queries) UpdateCustomPolicy(ctx context.Context, arg UpdateCustomPolicy
 		arg.UserID,
 		arg.Column3,
 		arg.Column4,
-		arg.IsGlobal,
+		arg.BusinessID,
 	)
 	var i CustomPolicy
 	err := row.Scan(
@@ -172,7 +192,6 @@ func (q *Queries) UpdateCustomPolicy(ctx context.Context, arg UpdateCustomPolicy
 		&i.BusinessID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
-		&i.IsGlobal,
 	)
 	return i, err
 }

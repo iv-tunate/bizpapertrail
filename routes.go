@@ -57,13 +57,6 @@ func registerRoutes(e *echo.Echo, h *handlers.Handler) {
 	user.GET("/active-subscription", h.GetActiveSubscription)
 	user.GET("/:id", h.GetUserDetails)
 
-	business := user.Group("/business")
-	business.POST("", h.AddBusinessAccount)
-	business.GET("/accounts", h.GetUserBusinesses)
-	business.GET("/account/:business_id", h.GetBusinessAccount)
-	business.PUT("/:business_id", h.UpdateBusinessAccount)
-	business.DELETE("/:business_id", h.DeleteBusinessAccount)
-
 	invoice := protected.Group("/invoice")
 	invoice.POST("", h.CreateInvoice)
 	invoice.PUT("/:id", h.UpdateInvoice)
@@ -88,6 +81,30 @@ func registerRoutes(e *echo.Echo, h *handlers.Handler) {
 
 	subscription := protected.Group("/subscription")
 	subscription.POST("/initiate", h.InitiateSubscriptionOnPaystack)
+
+	business := protected.Group("/business")
+	business.GET("/accounts", h.GetUserBusinesses)
+	business.GET("/account/:business_id", h.GetBusinessAccount)
+
+	premiumBusiness := business.Group("")
+	premiumBusiness.Use(middlewares.PremiumMiddleware(h))
+	premiumBusiness.POST("", h.AddBusinessAccount)
+	premiumBusiness.PUT("/:business_id", h.UpdateBusinessAccount)
+	premiumBusiness.DELETE("/:business_id", h.DeleteBusinessAccount)
+
+	inventory := premiumBusiness.Group("/inventory")
+	inventory.POST("/:business_id", h.AddItemToInventory)
+	inventory.GET("/:business_id", h.GetInventoryItems)
+	inventory.GET("/:business_id", h.GetInventoryItemById)
+	inventory.PUT("/:business_id", h.UpdateInventoryItem)
+	inventory.DELETE("/:business_id", h.RemoveInventoryItem)
+
+	customPolicies := premiumBusiness.Group("/custom-policies")
+	customPolicies.POST("/:business_id", h.AddCustomPolicy)
+	customPolicies.GET("/:business_id", h.GetCustomPolicies)
+	customPolicies.GET("/:business_id/:id", h.GetCustomPolicyById)
+	customPolicies.PUT("/:business_id/:id", h.UpdateCustomPolicy)
+	customPolicies.DELETE("/:business_id/:id", h.DeleteCustomPolicy)
 
 	admin := protected.Group("/admin")
 	admin.Use(middlewares.AdminMiddleWare)

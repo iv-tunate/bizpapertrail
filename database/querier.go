@@ -13,6 +13,7 @@ import (
 type Querier interface {
 	AddBusinessAccount(ctx context.Context, arg AddBusinessAccountParams) error
 	AddInvoiceItems(ctx context.Context, arg []AddInvoiceItemsParams) (int64, error)
+	AddItemsToInventory(ctx context.Context, arg []AddItemsToInventoryParams) (int64, error)
 	AddLogoUrl(ctx context.Context, arg AddLogoUrlParams) (string, error)
 	AddPaymentDetail(ctx context.Context, arg AddPaymentDetailParams) error
 	AddPlan(ctx context.Context, arg AddPlanParams) error
@@ -36,6 +37,7 @@ type Querier interface {
 	CreateUserSubscription(ctx context.Context, arg CreateUserSubscriptionParams) (UserSubscription, error)
 	DeleteBusinessAccount(ctx context.Context, arg DeleteBusinessAccountParams) error
 	DeleteCustomPolicy(ctx context.Context, arg DeleteCustomPolicyParams) error
+	DeleteInventoryItem(ctx context.Context, arg DeleteInventoryItemParams) error
 	DeleteInvoice(ctx context.Context, arg DeleteInvoiceParams) error
 	DeleteInvoiceItems(ctx context.Context, invoiceID uuid.UUID) error
 	DeleteOldInvoicesBG(ctx context.Context) error
@@ -53,8 +55,11 @@ type Querier interface {
 	GetBusinessDetail(ctx context.Context, arg GetBusinessDetailParams) (BusinessAccount, error)
 	GetBusinessName(ctx context.Context, id uuid.UUID) (string, error)
 	GetCustomPoliciesByBusiness(ctx context.Context, arg GetCustomPoliciesByBusinessParams) ([]CustomPolicy, error)
+	GetCustomPolicyById(ctx context.Context, arg GetCustomPolicyByIdParams) (CustomPolicy, error)
 	GetDueInvoicesLink(ctx context.Context) ([]GetDueInvoicesLinkRow, error)
 	GetGlobalCustomPolicies(ctx context.Context, userID uuid.UUID) ([]CustomPolicy, error)
+	GetInventoryItemById(ctx context.Context, arg GetInventoryItemByIdParams) (Inventory, error)
+	GetInventoryItems(ctx context.Context, arg GetInventoryItemsParams) ([]Inventory, error)
 	GetInvoiceById(ctx context.Context, invoiceID uuid.UUID) (InvoiceWithItem, error)
 	GetInvoiceLink(ctx context.Context, id uuid.UUID) (string, error)
 	GetInvoiceLinksDueOneDay(ctx context.Context) ([]GetInvoiceLinksDueOneDayRow, error)
@@ -89,6 +94,7 @@ type Querier interface {
 	UpdateAllowDeleteStatus(ctx context.Context, arg UpdateAllowDeleteStatusParams) error
 	UpdateBusinessAccount(ctx context.Context, arg UpdateBusinessAccountParams) error
 	UpdateCustomPolicy(ctx context.Context, arg UpdateCustomPolicyParams) (CustomPolicy, error)
+	UpdateInventoryItem(ctx context.Context, arg UpdateInventoryItemParams) error
 	UpdateInvoice(ctx context.Context, arg UpdateInvoiceParams) (UpdateInvoiceRow, error)
 	UpdateInvoiceReceiptGenerationStatusFalse(ctx context.Context, arg UpdateInvoiceReceiptGenerationStatusFalseParams) error
 	UpdateInvoiceReceiptGenerationStatusTrue(ctx context.Context, arg UpdateInvoiceReceiptGenerationStatusTrueParams) error

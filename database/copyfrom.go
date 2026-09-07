@@ -47,6 +47,41 @@ func (q *Queries) AddInvoiceItems(ctx context.Context, arg []AddInvoiceItemsPara
 	return q.db.CopyFrom(ctx, []string{"invoice_item"}, []string{"invoice_id", "name", "quantity", "currency", "unit", "unit_price", "total"}, &iteratorForAddInvoiceItems{rows: arg})
 }
 
+// iteratorForAddItemsToInventory implements pgx.CopyFromSource.
+type iteratorForAddItemsToInventory struct {
+	rows                 []AddItemsToInventoryParams
+	skippedFirstNextCall bool
+}
+
+func (r *iteratorForAddItemsToInventory) Next() bool {
+	if len(r.rows) == 0 {
+		return false
+	}
+	if !r.skippedFirstNextCall {
+		r.skippedFirstNextCall = true
+		return true
+	}
+	r.rows = r.rows[1:]
+	return len(r.rows) > 0
+}
+
+func (r iteratorForAddItemsToInventory) Values() ([]interface{}, error) {
+	return []interface{}{
+		r.rows[0].Name,
+		r.rows[0].Price,
+		r.rows[0].BusinessID,
+		r.rows[0].UserID,
+	}, nil
+}
+
+func (r iteratorForAddItemsToInventory) Err() error {
+	return nil
+}
+
+func (q *Queries) AddItemsToInventory(ctx context.Context, arg []AddItemsToInventoryParams) (int64, error) {
+	return q.db.CopyFrom(ctx, []string{"inventory"}, []string{"name", "price", "business_id", "user_id"}, &iteratorForAddItemsToInventory{rows: arg})
+}
+
 // iteratorForAddPlans implements pgx.CopyFromSource.
 type iteratorForAddPlans struct {
 	rows                 []AddPlansParams

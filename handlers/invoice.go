@@ -32,6 +32,16 @@ func (h *Handler) CreateInvoice(c echo.Context) error {
 		return utils.ErrorResponse(c, http.StatusBadRequest, "and error occured", err.Error())
 	}
 
+	business_id, err := uuid.Parse(c.QueryParam("business_id"))
+	if err != nil {
+		h.Logger.InfoContext(ctx, "unable to parse invalid business id", "Details", map[string]any{
+			"Location":   handler,
+			"BusinessId": business_id,
+		})
+
+		return utils.ErrorResponse(c, http.StatusBadRequest, "an error occurred", err.Error())
+	}
+
 	params := &models.CreateInvoiceRequest{}
 
 	if err := BindAndValidate(c, params); err != nil {
@@ -56,15 +66,15 @@ func (h *Handler) CreateInvoice(c echo.Context) error {
 	}
 
 	qtx := h.DB.WithTx(tx)
-	business_cachekey := fmt.Sprintf("User::%v::business_name", user_id)
+	business_cachekey := fmt.Sprintf("User::%v::business_name", business_id)
 
 	var business string
 	businessName := cache.StringCache.Get(business_cachekey)
 	if businessName == nil || businessName.Value() == "" {
 
-		businessName, err := qtx.GetBusinessName(ctx, user_id)
+		businessName, err := qtx.GetBusinessName(ctx, business_id)
 		if err != nil {
-			h.Logger.ErrorContext(ctx, "[ERROR] Failed to get business name", "Error", err, "Handler:", handler)
+			h.Logger.ErrorContext(ctx, "[ERROR] Failed to get business name", "Error", err.Error(), "Handler:", handler)
 			return utils.ErrorResponse(c, http.StatusInternalServerError, "Failed to get business name", "Internal Server Error")
 		}
 		business = businessName
@@ -94,14 +104,10 @@ func (h *Handler) CreateInvoice(c echo.Context) error {
 		dueDate = pgtype.Date{Time: *params.DueDate, Valid: true}
 	}
 
-	business_id := pgtype.UUID{
-		Bytes: params.BusinessID,
-		Valid: true,
-	}
 	invoice_id, err := qtx.CreateInvoice(ctx, database.CreateInvoiceParams{
 		UserID:          user_id,
 		InvoiceNumber:   invoice_num,
-		BusinessID:      business_id,
+		BusinessID:      pgtype.UUID{Valid: true, Bytes: business_id},
 		CustomerName:    params.CustomerName,
 		CustomerEmail:   utils.SafeString(params.CustomerEmail),
 		CustomerPhone:   params.CustomerPhone,

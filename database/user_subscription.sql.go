@@ -13,7 +13,7 @@ import (
 )
 
 const checkPremiumType = `-- name: CheckPremiumType :one
-SELECT sub_type FROM user_subscriptions WHERE user_id = $1
+SELECT sub_type FROM user_subscriptions WHERE user_id = $1 AND status = 'active' AND period_end > NOW()
 `
 
 func (q *Queries) CheckPremiumType(ctx context.Context, userID uuid.UUID) (string, error) {
