@@ -2,7 +2,6 @@ package handlers
 
 import (
 	"fmt"
-	"math/big"
 	"net/http"
 
 	"github.com/google/uuid"
@@ -58,11 +57,14 @@ func (h *Handler) AddItemToInventory(c echo.Context) error {
 
 	batchItems := make([]database.AddItemsToInventoryParams, len(payload.Items))
 	for i, item := range payload.Items {
+		var priceNumeric pgtype.Numeric
+		_ = priceNumeric.Scan(fmt.Sprintf("%.2f", item.Price))
+
 		batchItems[i] = database.AddItemsToInventoryParams{
 			BusinessID: business_id,
 			UserID:     user_id,
 			Name:       item.Name,
-			Price:      pgtype.Numeric{Valid: true, Int: big.NewInt(int64(item.Price))},
+			Price:      priceNumeric,
 		}
 	}
 	count, err := h.DB.AddItemsToInventory(ctx, batchItems)
@@ -256,12 +258,15 @@ func (h *Handler) UpdateInventoryItem(c echo.Context) error {
 		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid request payload", 400)
 	}
 
+	var priceNumeric pgtype.Numeric
+	_ = priceNumeric.Scan(fmt.Sprintf("%.2f", payload.Price))
+
 	err = h.DB.UpdateInventoryItem(ctx, database.UpdateInventoryItemParams{
 		BusinessID: business_id,
 		UserID:     user_id,
 		ID:         item_id,
 		Name:       payload.Name,
-		Price:      pgtype.Numeric{Valid: true, Int: big.NewInt(int64(payload.Price))},
+		Price:      priceNumeric,
 	})
 	if err != nil {
 		statusCode, message := utils.ParseDbError(err)
