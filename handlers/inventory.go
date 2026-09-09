@@ -117,6 +117,28 @@ func (h *Handler) GetInventoryItems(c echo.Context) error {
 		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid user ID", 400)
 	}
 
+	premium, err := h.DB.CheckPremiumStatus(ctx, user_id)
+	if err != nil {
+		statusCode, msg := utils.ParseDbError(err)
+		h.Logger.ErrorContext(ctx, "An error occured while checking user's premium status", "Details", map[string]any{
+			"err":      err,
+			"code":     statusCode,
+			"message":  msg,
+			"Location": handler,
+			"user_id":  user_id,
+		})
+
+		return utils.ErrorResponse(c, statusCode, "An error occured", nil)
+	}
+
+	if premium == false {
+		h.Logger.WarnContext(ctx, "An empty slice of catalogue items was returned to the user because they have no subscription", "Details", map[string]any{
+			"Location": handler,
+			"user_id":  user_id,
+		})
+		return utils.SuccessResponse(c, 200, "Empty Catalogue retrieved because you have no subscription", []database.Inventory{}, nil)
+	}
+
 	cacheKey := fmt.Sprintf("%s:%s", inventoryCacheKey, business_id)
 	cachedItems := cache.InventoryCache.Get(cacheKey)
 

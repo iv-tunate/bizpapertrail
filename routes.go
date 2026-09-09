@@ -90,6 +90,8 @@ func registerRoutes(e *echo.Echo, h *handlers.Handler) {
 	business := protected.Group("/business")
 	business.GET("/accounts", h.GetUserBusinesses)
 	business.GET("/account/:business_id", h.GetBusinessAccount)
+	business.GET("/custom-policies/:business_id", h.GetCustomPolicies)
+	business.GET("/inventory/:business_id", h.GetInventoryItems)
 
 	premiumBusiness := business.Group("")
 	premiumBusiness.Use(middlewares.PremiumMiddleware(h))
@@ -99,14 +101,12 @@ func registerRoutes(e *echo.Echo, h *handlers.Handler) {
 
 	inventory := premiumBusiness.Group("/inventory")
 	inventory.POST("/:business_id", h.AddItemToInventory)
-	inventory.GET("/:business_id", h.GetInventoryItems)
 	inventory.GET("/:business_id/:item_id", h.GetInventoryItemById)
 	inventory.PUT("/:business_id", h.UpdateInventoryItem)
 	inventory.DELETE("/:business_id", h.RemoveInventoryItem)
 
 	customPolicies := premiumBusiness.Group("/custom-policies")
 	customPolicies.POST("/:business_id", h.AddCustomPolicy)
-	customPolicies.GET("/:business_id", h.GetCustomPolicies)
 	customPolicies.GET("/:business_id/:id", h.GetCustomPolicyById)
 	customPolicies.PUT("/:business_id/:id", h.UpdateCustomPolicy)
 	customPolicies.DELETE("/:business_id/:id", h.DeleteCustomPolicy)

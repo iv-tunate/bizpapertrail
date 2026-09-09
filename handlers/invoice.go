@@ -929,22 +929,49 @@ func (h *Handler) GetInvoiceByIdPublic(c echo.Context) error {
 		}
 	}
 
-	if invoice.BusinessID.Valid {
-		customPolicies, err := h.DB.GetCustomPoliciesByBusiness(ctx, database.GetCustomPoliciesByBusinessParams{
-			BusinessID: invoice.BusinessID.Bytes,
-			UserID:     invoice.UserID,
+	premium, err := h.DB.CheckPremiumStatus(ctx, invoice.UserID)
+	if err != nil {
+		statusCode, msg := utils.ParseDbError(err)
+		h.Logger.ErrorContext(ctx, "An error occured while checking user's premium status", "Details", map[string]any{
+			"err":         err,
+			"code":        statusCode,
+			"message":     msg,
+			"Location":    handler,
+			"user_id":     invoice.UserID,
+			"business_id": invoice.BusinessID,
 		})
-		if err == nil {
-			for _, cp := range customPolicies {
-				allPolicies = append(allPolicies, map[string]any{
-					"id":          cp.ID,
-					"title":       cp.Title,
-					"description": cp.Description,
-					"category":    "Custom Policy",
-					"created_at":  cp.CreatedAt,
-					"updated_at":  cp.UpdatedAt,
-				})
-			}
+
+		return utils.ErrorResponse(c, statusCode, "An error occured", nil)
+	}
+
+	customPolicies := []database.CustomPolicy{}
+	if premium == false {
+		h.Logger.WarnContext(ctx, "An empty slice of custom params was returned to the user because they have no subscription", "Details", map[string]any{
+			"Location":    handler,
+			"user_id":     invoice.UserID,
+			"business_id": invoice.BusinessID,
+		})
+
+		return utils.SuccessResponse(c, http.StatusOK, "Invoice fetched successfully", map[string]any{
+			"invoice":  invoice,
+			"policies": allPolicies,
+		}, nil)
+	}
+
+	customPolicies, err = h.DB.GetCustomPoliciesByBusiness(ctx, database.GetCustomPoliciesByBusinessParams{
+		BusinessID: invoice.BusinessID.Bytes,
+		UserID:     invoice.UserID,
+	})
+	if err == nil {
+		for _, cp := range customPolicies {
+			allPolicies = append(allPolicies, map[string]any{
+				"id":          cp.ID,
+				"title":       cp.Title,
+				"description": cp.Description,
+				"category":    "Custom Policy",
+				"created_at":  cp.CreatedAt,
+				"updated_at":  cp.UpdatedAt,
+			})
 		}
 	}
 

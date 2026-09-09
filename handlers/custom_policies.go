@@ -99,10 +99,35 @@ func (h *Handler) GetCustomPolicies(c echo.Context) error {
 	user_id, err := uuid.Parse(c.Get(utils.UserIdKey).(string))
 	if err != nil {
 		h.Logger.InfoContext(ctx, "Invalid uuid format for user_id", "Details", map[string]any{
-			"Location": handler,
-			"UserID":   user_id,
+			"Location":   handler,
+			"UserID":     user_id,
+			"BusinessID": business_id,
 		})
 		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid UUID format for user_id", err.Error())
+	}
+
+	premium, err := h.DB.CheckPremiumStatus(ctx, user_id)
+	if err != nil {
+		statusCode, msg := utils.ParseDbError(err)
+		h.Logger.ErrorContext(ctx, "An error occured while checking user's premium status", "Details", map[string]any{
+			"err":        err,
+			"code":       statusCode,
+			"message":    msg,
+			"Location":   handler,
+			"user_id":    user_id,
+			"BusinessID": business_id,
+		})
+
+		return utils.ErrorResponse(c, statusCode, "An error occured", nil)
+	}
+
+	if premium == false {
+		h.Logger.WarnContext(ctx, "An empty slice of custom policies was returned to the user because they have no subscription", "Details", map[string]any{
+			"Location":   handler,
+			"user_id":    user_id,
+			"BusinessID": business_id,
+		})
+		return utils.SuccessResponse(c, 200, "Empty custom policies retrieved because you have no subscription", []database.CustomPolicy{}, nil)
 	}
 
 	cacheKey := fmt.Sprintf("%s:%s:%s", customPolicyCacheKey, business_id, user_id)

@@ -23,11 +23,43 @@ func (h *Handler) AddBusinessAccount(c echo.Context) error {
 		return utils.ErrorResponse(c, http.StatusBadRequest, "and error occured", err.Error())
 	}
 
-	user, err := h.DB.CheckPremiumStatus(ctx, userId)
+	premium, err := h.DB.CheckPremiumStatus(ctx, userId)
+	if err != nil {
+		statusCode, msg := utils.ParseDbError(err)
+		h.Logger.ErrorContext(ctx, "An error occured while checking premium status", "Details", map[string]any{
+			"err":     err.Error(),
+			"code":    statusCode,
+			"message": msg,
+			"handler": handler,
+			"user_id": userId,
+		})
+		return utils.ErrorResponse(c, statusCode, "An error occured", err.Error())
+	}
 
-	if !user {
+	if premium == false {
 		h.Logger.InfoContext(ctx, "User without premium subscription tried to access")
 		return utils.ErrorResponse(c, 403, "Upgrade to premium to access this resource", http.StatusText(403))
+	}
+
+	businesses, err := h.DB.GetUserBusinesses(ctx, userId)
+	if err != nil {
+		statusCode, msg := utils.ParseDbError(err)
+		h.Logger.ErrorContext(ctx, "An error occured while retrieving user businessess", "Details", map[string]any{
+			"err":     err,
+			"code":    statusCode,
+			"message": msg,
+			"handler": handler,
+			"user_id": userId,
+		})
+		return utils.ErrorResponse(c, statusCode, "An error occured while fetching business(es)", err.Error())
+	}
+
+	if len(businesses) >= 3 {
+		h.Logger.WarnContext(ctx, "User with 3 business accounts tried to add another account", "Details", map[string]any{
+			"location": handler,
+			"user_id":  userId,
+		})
+		return utils.ErrorResponse(c, 400, "You can't add more than 3 business accounts", http.StatusText(http.StatusBadRequest))
 	}
 
 	type BusinessAccountRequest struct {
@@ -88,7 +120,7 @@ func (h *Handler) GetUserBusinesses(c echo.Context) error {
 			"user_id": userId,
 		})
 
-		return utils.ErrorResponse(c, statusCode, msg, nil)
+		return utils.ErrorResponse(c, statusCode, "An error occured", nil)
 	}
 	businesses, err := h.DB.GetUserBusinesses(ctx, userId)
 
@@ -101,9 +133,15 @@ func (h *Handler) GetUserBusinesses(c echo.Context) error {
 			"handler": handler,
 			"user_id": userId,
 		})
+
+		return utils.ErrorResponse(c, statusCode, "An error occured while fetching business(es)", err.Error())
 	}
 
 	if !premium {
+		h.Logger.WarnContext(ctx, "Only one business account was loaded for user because they have no subscription", "Details", map[string]any{
+			"Location": handler,
+			"user_id":  userId,
+		})
 		if len(businesses) > 0 {
 			return utils.SuccessResponse(c, 200, "Business account retrieved successfully", businesses[:1], nil)
 		}
