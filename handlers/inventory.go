@@ -120,7 +120,7 @@ func (h *Handler) GetInventoryItems(c echo.Context) error {
 	cacheKey := fmt.Sprintf("%s:%s", inventoryCacheKey, business_id)
 	cachedItems := cache.InventoryCache.Get(cacheKey)
 
-	if cachedItems == nil && len(cachedItems.Value()) == 0 {
+	if cachedItems != nil && len(cachedItems.Value()) > 0 {
 		h.Logger.InfoContext(ctx, "Inventory items retrieved from cache", "Details", map[string]any{
 			"handler":     handler,
 			"business_id": business_id,

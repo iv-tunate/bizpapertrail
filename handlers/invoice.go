@@ -910,17 +910,46 @@ func (h *Handler) GetInvoiceByIdPublic(c echo.Context) error {
 		return utils.ErrorResponse(c, statusCode, "An error occurred", msg)
 	}
 
-	policies, err := h.DB.GetUserPolicies(ctx, database.GetUserPoliciesParams{
+	var allPolicies []map[string]any
+
+	userPolicies, err := h.DB.GetUserPolicies(ctx, database.GetUserPoliciesParams{
 		BusinessID: invoice.BusinessID,
 		UserID:     invoice.UserID,
 	})
-	if err != nil {
-		statusCode, msg := utils.ParseDbError(err)
-		return utils.ErrorResponse(c, statusCode, "An error occurred", msg)
+	if err == nil {
+		for _, p := range userPolicies {
+			allPolicies = append(allPolicies, map[string]any{
+				"id":          p.ID,
+				"title":       p.Title,
+				"description": p.Description,
+				"category":    p.Category,
+				"created_at":  p.CreatedAt,
+				"updated_at":  p.UpdatedAt,
+			})
+		}
+	}
+
+	if invoice.BusinessID.Valid {
+		customPolicies, err := h.DB.GetCustomPoliciesByBusiness(ctx, database.GetCustomPoliciesByBusinessParams{
+			BusinessID: invoice.BusinessID.Bytes,
+			UserID:     invoice.UserID,
+		})
+		if err == nil {
+			for _, cp := range customPolicies {
+				allPolicies = append(allPolicies, map[string]any{
+					"id":          cp.ID,
+					"title":       cp.Title,
+					"description": cp.Description,
+					"category":    "Custom Policy",
+					"created_at":  cp.CreatedAt,
+					"updated_at":  cp.UpdatedAt,
+				})
+			}
+		}
 	}
 
 	return utils.SuccessResponse(c, http.StatusOK, "Invoice fetched successfully", map[string]any{
 		"invoice":  invoice,
-		"policies": policies,
+		"policies": allPolicies,
 	}, nil)
 }

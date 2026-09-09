@@ -173,7 +173,7 @@ func (h *Handler) UpdateBusinessAccount(c echo.Context) error {
 
 	type BusinessAccountRequest struct {
 		BusinessName string `json:"business_name" validate:"required"`
-		Logo         string `json:"logo_url" validate:"required"`
+		Logo         string `json:"logo_url"`
 	}
 
 	reqBody := &BusinessAccountRequest{}
