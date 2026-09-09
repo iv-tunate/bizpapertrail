@@ -308,7 +308,7 @@ func (h *Handler) GetInventoryItemById(c echo.Context) error {
 		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid business ID", 400)
 	}
 
-	item_id, err := uuid.Parse(c.QueryParam("item_id"))
+	item_id, err := uuid.Parse(c.Param("item_id"))
 	if err != nil {
 		h.Logger.ErrorContext(ctx, "Invalid item ID", "Details", map[string]any{
 			"handler": handler,

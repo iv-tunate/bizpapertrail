@@ -95,7 +95,7 @@ func registerRoutes(e *echo.Echo, h *handlers.Handler) {
 	inventory := premiumBusiness.Group("/inventory")
 	inventory.POST("/:business_id", h.AddItemToInventory)
 	inventory.GET("/:business_id", h.GetInventoryItems)
-	inventory.GET("/:business_id", h.GetInventoryItemById)
+	inventory.GET("/:business_id/:item_id", h.GetInventoryItemById)
 	inventory.PUT("/:business_id", h.UpdateInventoryItem)
 	inventory.DELETE("/:business_id", h.RemoveInventoryItem)
 
