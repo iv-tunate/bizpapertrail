@@ -44,3 +44,13 @@ WHERE provider_sub_id = $1;
 
 -- name: CheckPremiumType :one
 SELECT sub_type FROM user_subscriptions WHERE user_id = $1 AND status = 'active' AND period_end > NOW();
+
+
+-- name: HasActiveSubscription :one
+SELECT EXISTS (
+    SELECT 1
+    FROM user_subscriptions
+    WHERE user_id = $1
+      AND status = 'active'
+      AND period_end > NOW()
+) AS has_active_subscription;

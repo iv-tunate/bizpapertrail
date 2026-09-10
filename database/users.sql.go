@@ -220,9 +220,19 @@ func (q *Queries) GetAllUsers(ctx context.Context) ([]GetAllUsersRow, error) {
 }
 
 const getUserDetails = `-- name: GetUserDetails :one
-SELECT u.id, u.name, u.email, u.password, u.phone_number, u.created_at, u.updated_at, u.is_admin, u.verified, u.blacklisted, u.premium, u.allow_delete_invoice_receipt, u.last_login_device, u.last_login_at, b.business_name, b.id AS business_id
+SELECT 
+    u.id, u.name, u.email, u.password, u.phone_number, u.created_at, u.updated_at, u.is_admin, u.verified, u.blacklisted, u.premium, u.allow_delete_invoice_receipt, u.last_login_device, u.last_login_at,
+    b.business_name,
+    b.id AS business_id,
+CASE
+    WHEN us.status = 'active' AND us.period_end > NOW() THEN true
+    ELSE false
+END AS has_active_subscription
 FROM users u
-INNER JOIN business_account b ON u.id = b.user_id
+INNER JOIN business_account b
+    ON u.id = b.user_id
+LEFT JOIN user_subscriptions us
+    ON u.id = us.user_id
 WHERE u.id = $1
 ORDER BY b.created_at ASC, b.id ASC
 LIMIT 1
@@ -245,6 +255,7 @@ type GetUserDetailsRow struct {
 	LastLoginAt               pgtype.Timestamp   `json:"last_login_at"`
 	BusinessName              string             `json:"business_name"`
 	BusinessID                uuid.UUID          `json:"business_id"`
+	HasActiveSubscription     bool               `json:"has_active_subscription"`
 }
 
 func (q *Queries) GetUserDetails(ctx context.Context, id uuid.UUID) (GetUserDetailsRow, error) {
@@ -267,6 +278,7 @@ func (q *Queries) GetUserDetails(ctx context.Context, id uuid.UUID) (GetUserDeta
 		&i.LastLoginAt,
 		&i.BusinessName,
 		&i.BusinessID,
+		&i.HasActiveSubscription,
 	)
 	return i, err
 }

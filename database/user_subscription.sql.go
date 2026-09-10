@@ -159,3 +159,20 @@ func (q *Queries) GetUserSubscription(ctx context.Context, userID uuid.UUID) (Us
 	)
 	return i, err
 }
+
+const hasActiveSubscription = `-- name: HasActiveSubscription :one
+SELECT EXISTS (
+    SELECT 1
+    FROM user_subscriptions
+    WHERE user_id = $1
+      AND status = 'active'
+      AND period_end > NOW()
+) AS has_active_subscription
+`
+
+func (q *Queries) HasActiveSubscription(ctx context.Context, userID uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, hasActiveSubscription, userID)
+	var has_active_subscription bool
+	err := row.Scan(&has_active_subscription)
+	return has_active_subscription, err
+}

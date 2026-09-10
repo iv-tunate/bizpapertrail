@@ -85,6 +85,7 @@ type Querier interface {
 	GetUserPolicies(ctx context.Context, arg GetUserPoliciesParams) ([]Policy, error)
 	GetUserPolicyIDs(ctx context.Context, arg GetUserPolicyIDsParams) ([]uuid.UUID, error)
 	GetUserSubscription(ctx context.Context, userID uuid.UUID) (UserSubscription, error)
+	HasActiveSubscription(ctx context.Context, userID uuid.UUID) (bool, error)
 	RemoveLogoUrl(ctx context.Context, arg RemoveLogoUrlParams) error
 	RemoveUserPolicy(ctx context.Context, arg RemoveUserPolicyParams) error
 	SetAdminStatus(ctx context.Context, arg SetAdminStatusParams) (SetAdminStatusRow, error)
