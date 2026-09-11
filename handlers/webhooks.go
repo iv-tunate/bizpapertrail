@@ -159,10 +159,18 @@ func (h *Handler) PaystackSubscriptionWebhookHandler(c echo.Context) error {
 			}
 		}
 
+		providerSubID := payload.Data.SubscriptionCode
+		if providerSubID == "" {
+			providerSubID = payload.Data.Reference
+		}
+		if providerSubID == "" {
+			providerSubID = uuid.New().String()
+		}
+
 		userSubscription, err := qtx.CreateUserSubscription(ctx, database.CreateUserSubscriptionParams{
 			UserID:        user_id,
 			PlanID:        pgUUID,
-			ProviderSubID: payload.Data.SubscriptionCode,
+			ProviderSubID: providerSubID,
 			Status:        "active",
 			Provider:      "PAYSTACK",
 			PlanName:      planName,
@@ -203,8 +211,7 @@ func (h *Handler) PaystackSubscriptionWebhookHandler(c echo.Context) error {
 			ProviderOrderID: payload.Data.Reference,
 			Provider:        "PAYSTACK",
 			SubscriptionID:  subscriptionId,
-		}); 
-		err != nil {
+		}); err != nil {
 			statusCode, msg := utils.ParseDbError(err)
 			h.Logger.ErrorContext(ctx, "Failed to add payment detail", "Details", map[string]any{
 				"handler":    handler,
