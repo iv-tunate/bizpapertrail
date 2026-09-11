@@ -82,6 +82,9 @@ func StartBackgroundJob(h *handlers.Handler, ctx context.Context) {
 
 			dbCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 			defer cancel()
+
+			sentInvoices := make(map[string]bool)
+
 			invoice, err := h.DB.GetDueInvoicesLink(dbCtx)
 			if err != nil {
 				h.Logger.ErrorContext(ctx, "An error occured while fetching links to due invoices", "Details", map[string]any{
@@ -91,6 +94,9 @@ func StartBackgroundJob(h *handlers.Handler, ctx context.Context) {
 				})
 			} else {
 				for _, item := range invoice {
+					if sentInvoices[item.InvoiceID.String()] {
+						continue
+					}
 					emailContent := mailer.InvoiceDueDateReminder(item.CustomerName, item.InvoiceNumber,
 						item.DueDate, item.Total, item.BusinessName, item.InvoiceLink)
 					err := h.Mailer.SendMailWithBrevo(ctx, item.CustomerEmail,
@@ -106,8 +112,9 @@ func StartBackgroundJob(h *handlers.Handler, ctx context.Context) {
 						)
 						continue
 					}
+					sentInvoices[item.InvoiceID.String()] = true
 					h.Logger.InfoContext(ctx, "Reminder mails successfully sent to users", "Details:", map[string]any{
-						"Location":      "GetInvoiceLinksDueOneDay",
+						"Location":      "GetDueInvoiceLinks",
 						"Business Name": item.BusinessName,
 						"TO":            item.CustomerEmail,
 						"Customer Name": item.CustomerName,
@@ -125,6 +132,9 @@ func StartBackgroundJob(h *handlers.Handler, ctx context.Context) {
 				})
 			} else {
 				for _, item := range invoices {
+					if sentInvoices[item.InvoiceID.String()] {
+						continue
+					}
 					emailContent := mailer.InvoiceDueDateReminder(item.CustomerName, item.InvoiceNumber,
 						item.DueDate, item.Total, item.BusinessName, item.InvoiceLink)
 					err := h.Mailer.SendMailWithBrevo(ctx, item.CustomerEmail,
@@ -140,6 +150,7 @@ func StartBackgroundJob(h *handlers.Handler, ctx context.Context) {
 						)
 						continue
 					}
+					sentInvoices[item.InvoiceID.String()] = true
 					h.Logger.InfoContext(ctx, "Reminder mails successfully sent to users", "Details:", map[string]any{
 						"Location":      "GetInvoiceLinksDueOneDay",
 						"Business Name": item.BusinessName,
