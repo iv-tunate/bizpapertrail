@@ -79,10 +79,10 @@ FROM joined_data;
 UPDATE invoice SET status = $3, updated_at = NOW() WHERE id = $1 AND user_id = $2;
 
 -- name: UpdateInvoiceReceiptGenerationStatusTrue :exec
-UPDATE invoice SET receipt_generated = TRUE, updated_at = NOW() WHERE id = $1 AND user_id = $2;
+UPDATE invoice SET receipt_generated = TRUE, status = 'Paid', updated_at = NOW() WHERE id = $1 AND user_id = $2;
 
 -- name: UpdateInvoiceReceiptGenerationStatusFalse :exec
-UPDATE invoice SET receipt_generated = FALSE, updated_at = NOW() WHERE id = $1 AND user_id = $2;
+UPDATE invoice SET receipt_generated = FALSE, status = 'Sent', updated_at = NOW() WHERE id = $1 AND user_id = $2;
 
 -- name: UnarchiveInvoice :exec
 UPDATE invoice

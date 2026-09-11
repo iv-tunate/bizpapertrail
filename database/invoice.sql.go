@@ -507,7 +507,7 @@ func (q *Queries) UpdateInvoice(ctx context.Context, arg UpdateInvoiceParams) (U
 }
 
 const updateInvoiceReceiptGenerationStatusFalse = `-- name: UpdateInvoiceReceiptGenerationStatusFalse :exec
-UPDATE invoice SET receipt_generated = FALSE, updated_at = NOW() WHERE id = $1 AND user_id = $2
+UPDATE invoice SET receipt_generated = FALSE, status = 'Sent', updated_at = NOW() WHERE id = $1 AND user_id = $2
 `
 
 type UpdateInvoiceReceiptGenerationStatusFalseParams struct {
@@ -521,7 +521,7 @@ func (q *Queries) UpdateInvoiceReceiptGenerationStatusFalse(ctx context.Context,
 }
 
 const updateInvoiceReceiptGenerationStatusTrue = `-- name: UpdateInvoiceReceiptGenerationStatusTrue :exec
-UPDATE invoice SET receipt_generated = TRUE, updated_at = NOW() WHERE id = $1 AND user_id = $2
+UPDATE invoice SET receipt_generated = TRUE, status = 'Paid', updated_at = NOW() WHERE id = $1 AND user_id = $2
 `
 
 type UpdateInvoiceReceiptGenerationStatusTrueParams struct {
