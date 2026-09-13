@@ -52,15 +52,13 @@ func (h *Handler) PaystackSubscriptionWebhookHandler(c echo.Context) error {
 		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid paystack request signature", nil)
 	}
 
-	c.JSON(http.StatusOK, nil)
-
 	var payload models.PaystackWebhookPayload
 	if err := json.Unmarshal(rawBody, &payload); err != nil {
 		h.Logger.ErrorContext(ctx, "Failed to unmarshal webhook payload", "Details", map[string]any{
 			"handler": handler,
 			"error":   err,
 		})
-		return nil
+		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid Paystack webhook payload", nil)
 	}
 
 	tx, err := h.Pool.Begin(ctx)
@@ -69,7 +67,7 @@ func (h *Handler) PaystackSubscriptionWebhookHandler(c echo.Context) error {
 			"handler": handler,
 			"error":   err,
 		})
-		return nil
+		return utils.ErrorResponse(c, http.StatusInternalServerError, "Unable to process webhook", nil)
 	}
 	defer tx.Rollback(ctx)
 	qtx := h.DB.WithTx(tx)
@@ -87,7 +85,7 @@ func (h *Handler) PaystackSubscriptionWebhookHandler(c echo.Context) error {
 				"handler":  handler,
 				"metadata": payload.Data.Metadata,
 			})
-			return nil
+			return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid Paystack webhook metadata", nil)
 		}
 		user_id, err := uuid.Parse(userIDRaw)
 		if err != nil {
@@ -96,7 +94,7 @@ func (h *Handler) PaystackSubscriptionWebhookHandler(c echo.Context) error {
 				"error":   err,
 				"user_id": userIDRaw,
 			})
-			return nil
+			return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid Paystack webhook metadata", nil)
 		}
 
 		planIDRaw, ok := payload.Data.Metadata["plan_id"].(string)
@@ -105,7 +103,7 @@ func (h *Handler) PaystackSubscriptionWebhookHandler(c echo.Context) error {
 				"handler": handler,
 				"user_id": user_id,
 			})
-			return nil
+			return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid Paystack webhook metadata", nil)
 		}
 		var pgUUID pgtype.UUID
 		if err := pgUUID.Scan(planIDRaw); err != nil {
@@ -114,7 +112,7 @@ func (h *Handler) PaystackSubscriptionWebhookHandler(c echo.Context) error {
 				"error":   err,
 				"user_id": user_id,
 			})
-			return nil
+			return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid Paystack webhook metadata", nil)
 		}
 
 		planName, ok := payload.Data.Metadata["plan_name"].(string)
@@ -123,7 +121,7 @@ func (h *Handler) PaystackSubscriptionWebhookHandler(c echo.Context) error {
 				"handler": handler,
 				"user_id": user_id,
 			})
-			return nil
+			return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid Paystack webhook metadata", nil)
 		}
 
 		var periodEnd pgtype.Timestamptz
@@ -134,7 +132,7 @@ func (h *Handler) PaystackSubscriptionWebhookHandler(c echo.Context) error {
 					"error":   err,
 					"user_id": user_id,
 				})
-				return nil
+				return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid Paystack webhook payload", nil)
 			}
 		} else {
 			var interval int
@@ -143,14 +141,14 @@ func (h *Handler) PaystackSubscriptionWebhookHandler(c echo.Context) error {
 			} else if intervalFloat, ok := payload.Data.Metadata["plan_interval"].(float64); ok {
 				interval = int(intervalFloat)
 			}
-			
+
 			if interval <= 0 {
 				h.Logger.ErrorContext(ctx, "Missing or invalid plan_interval in paystack metadata", "Details", map[string]any{
 					"handler":  handler,
 					"user_id":  user_id,
 					"metadata": payload.Data.Metadata,
 				})
-				return nil
+				return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid Paystack webhook metadata", nil)
 			}
 
 			periodEnd = pgtype.Timestamptz{
@@ -185,7 +183,7 @@ func (h *Handler) PaystackSubscriptionWebhookHandler(c echo.Context) error {
 				"statusCode": statusCode,
 				"user_id":    user_id,
 			})
-			return nil
+			return utils.ErrorResponse(c, http.StatusInternalServerError, "Unable to process webhook", nil)
 		}
 
 		var amount pgtype.Numeric
@@ -195,7 +193,7 @@ func (h *Handler) PaystackSubscriptionWebhookHandler(c echo.Context) error {
 				"error":   err,
 				"user_id": user_id,
 			})
-			return nil
+			return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid Paystack webhook payload", nil)
 		}
 
 		subscriptionId := pgtype.UUID{
@@ -220,7 +218,7 @@ func (h *Handler) PaystackSubscriptionWebhookHandler(c echo.Context) error {
 				"statusCode": statusCode,
 				"user_id":    user_id,
 			})
-			return nil
+			return utils.ErrorResponse(c, http.StatusInternalServerError, "Unable to process webhook", nil)
 		}
 
 		if err := qtx.UpdateUserPremiumStatus(ctx, database.UpdateUserPremiumStatusParams{
@@ -235,7 +233,7 @@ func (h *Handler) PaystackSubscriptionWebhookHandler(c echo.Context) error {
 				"statusCode": statusCode,
 				"user_id":    user_id,
 			})
-			return nil
+			return utils.ErrorResponse(c, http.StatusInternalServerError, "Unable to process webhook", nil)
 		}
 
 	case "subscription.disable":
@@ -248,7 +246,7 @@ func (h *Handler) PaystackSubscriptionWebhookHandler(c echo.Context) error {
 			h.Logger.ErrorContext(ctx, "Missing subscription code in paystack disable event", "Details", map[string]any{
 				"handler": handler,
 			})
-			return nil
+			return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid Paystack webhook payload", nil)
 		}
 
 		if err := qtx.DisableUserSubscription(ctx, payload.Data.SubscriptionCode); err != nil {
@@ -260,7 +258,7 @@ func (h *Handler) PaystackSubscriptionWebhookHandler(c echo.Context) error {
 				"statusCode":        statusCode,
 				"subscription_code": payload.Data.SubscriptionCode,
 			})
-			return nil
+			return utils.ErrorResponse(c, http.StatusInternalServerError, "Unable to process webhook", nil)
 		}
 
 		if _, err := qtx.UpdateUserPremiumStatusViaEmail(ctx, database.UpdateUserPremiumStatusViaEmailParams{
@@ -273,9 +271,9 @@ func (h *Handler) PaystackSubscriptionWebhookHandler(c echo.Context) error {
 				"error":      err,
 				"msg":        msg,
 				"statusCode": statusCode,
-				"email":    payload.Data.Customer.Email,
+				"email":      payload.Data.Customer.Email,
 			})
-			return nil
+			return utils.ErrorResponse(c, http.StatusInternalServerError, "Unable to process webhook", nil)
 		}
 	}
 
@@ -284,7 +282,8 @@ func (h *Handler) PaystackSubscriptionWebhookHandler(c echo.Context) error {
 			"handler": handler,
 			"error":   err,
 		})
+		return utils.ErrorResponse(c, http.StatusInternalServerError, "Unable to process webhook", nil)
 	}
 
-	return nil
+	return utils.SuccessResponse(c, http.StatusOK, "Webhook processed successfully", nil, nil)
 }
