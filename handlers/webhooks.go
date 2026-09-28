@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/iv-tunate/bizpapertrail/database"
+	"github.com/iv-tunate/bizpapertrail/internal/cache"
 	"github.com/iv-tunate/bizpapertrail/internal/models"
 	"github.com/iv-tunate/bizpapertrail/internal/utils"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -72,6 +73,8 @@ func (h *Handler) PaystackSubscriptionWebhookHandler(c echo.Context) error {
 	defer tx.Rollback(ctx)
 	qtx := h.DB.WithTx(tx)
 
+	var invalidatedUserID uuid.UUID
+
 	switch payload.Event {
 	case "charge.success":
 		h.Logger.InfoContext(ctx, "Received charge success event from paystack", "Details", map[string]any{
@@ -96,6 +99,7 @@ func (h *Handler) PaystackSubscriptionWebhookHandler(c echo.Context) error {
 			})
 			return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid Paystack webhook metadata", nil)
 		}
+		invalidatedUserID = user_id
 
 		planIDRaw, ok := payload.Data.Metadata["plan_id"].(string)
 		if !ok {
@@ -261,10 +265,11 @@ func (h *Handler) PaystackSubscriptionWebhookHandler(c echo.Context) error {
 			return utils.ErrorResponse(c, http.StatusInternalServerError, "Unable to process webhook", nil)
 		}
 
-		if _, err := qtx.UpdateUserPremiumStatusViaEmail(ctx, database.UpdateUserPremiumStatusViaEmailParams{
+		updatedUserID, err := qtx.UpdateUserPremiumStatusViaEmail(ctx, database.UpdateUserPremiumStatusViaEmailParams{
 			Email:   payload.Data.Customer.Email,
 			Premium: false,
-		}); err != nil {
+		})
+		if err != nil {
 			statusCode, msg := utils.ParseDbError(err)
 			h.Logger.ErrorContext(ctx, "Failed to update user premium status", "Details", map[string]any{
 				"handler":    handler,
@@ -275,6 +280,7 @@ func (h *Handler) PaystackSubscriptionWebhookHandler(c echo.Context) error {
 			})
 			return utils.ErrorResponse(c, http.StatusInternalServerError, "Unable to process webhook", nil)
 		}
+		invalidatedUserID = updatedUserID
 	}
 
 	if err := tx.Commit(ctx); err != nil {
@@ -283,6 +289,11 @@ func (h *Handler) PaystackSubscriptionWebhookHandler(c echo.Context) error {
 			"error":   err,
 		})
 		return utils.ErrorResponse(c, http.StatusInternalServerError, "Unable to process webhook", nil)
+	}
+
+	if invalidatedUserID != uuid.Nil {
+		cacheKey := utils.UserDetailkey(invalidatedUserID.String())
+		cache.UserDetailsCache.Delete(cacheKey)
 	}
 
 	return utils.SuccessResponse(c, http.StatusOK, "Webhook processed successfully", nil, nil)

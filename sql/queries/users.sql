@@ -24,15 +24,15 @@ SELECT
     u.*,
     b.business_name,
     b.id AS business_id,
-CASE
-    WHEN us.status = 'active' AND us.period_end > NOW() THEN true
-    ELSE false
-END AS has_active_subscription
+    EXISTS (
+        SELECT 1 FROM user_subscriptions us 
+        WHERE us.user_id = u.id 
+          AND us.status = 'active' 
+          AND us.period_end > NOW()
+    ) AS has_active_subscription
 FROM users u
 INNER JOIN business_account b
     ON u.id = b.user_id
-LEFT JOIN user_subscriptions us
-    ON u.id = us.user_id
 WHERE u.id = $1
 ORDER BY b.created_at ASC, b.id ASC
 LIMIT 1;
