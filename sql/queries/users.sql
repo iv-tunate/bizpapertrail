@@ -14,6 +14,15 @@ SELECT EXISTS(
     SELECT 1 FROM users WHERE email = $1
 );
 
+-- name: CheckUserExistsViaEmail2 :one
+SELECT 
+    name, 
+    TRUE AS exists
+FROM users 
+WHERE email = $1;
+
+SELECT name FROM users WHERE email = $1;
+
 -- name: ChangePassword :exec
 UPDATE users
 SET password = $1

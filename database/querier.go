@@ -30,6 +30,7 @@ type Querier interface {
 	CheckPremiumStatus(ctx context.Context, id uuid.UUID) (bool, error)
 	CheckPremiumType(ctx context.Context, userID uuid.UUID) (string, error)
 	CheckUserExistsViaEmail(ctx context.Context, email string) (bool, error)
+	CheckUserExistsViaEmail2(ctx context.Context, email string) (CheckUserExistsViaEmail2Row, error)
 	CreateCustomPolicy(ctx context.Context, arg CreateCustomPolicyParams) (CustomPolicy, error)
 	CreateInvoice(ctx context.Context, arg CreateInvoiceParams) (uuid.UUID, error)
 	CreateReceipt(ctx context.Context, arg CreateReceiptParams) (uuid.UUID, error)

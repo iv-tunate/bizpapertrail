@@ -107,14 +107,14 @@ func (h *Handler) RequestVerificationToken(c echo.Context) error {
 		return utils.ErrorResponse(c, http.StatusBadRequest, "An Error occured", http.StatusBadRequest)
 	}
 
-	userExists, err := h.DB.CheckUserExistsViaEmail(ctx, strings.ToLower(*params.Email))
+	userExists, err := h.DB.CheckUserExistsViaEmail2(ctx, strings.ToLower(*params.Email))
 	if err != nil {
 		statusCode, msg := utils.ParseDbError(err)
 		h.Logger.ErrorContext(ctx, "An error occured:", "db_error", msg, "email_attempted", *params.Email, "Handler", handler)
 		return utils.ErrorResponse(c, statusCode, msg, http.StatusText(statusCode))
 	}
 
-	if !userExists {
+	if !userExists.Exists {
 		h.Logger.InfoContext(ctx, "Attempt to request a verification token by nonexistent email", "Details", map[string]any{
 			"Handler": handler,
 			"Email":   *params.Email,
@@ -137,13 +137,13 @@ func (h *Handler) RequestVerificationToken(c echo.Context) error {
 
 	if *params.VerificationType == "Login" {
 		emailContent := mailer.LoginMail("", token)
-		err = h.Mailer.SendMailWithBrevo(ctx, *params.Email, " ", "Login Verification", emailContent)
+		err = h.Mailer.SendMailWithBrevo(ctx, *params.Email, userExists.Name, "Login Verification", emailContent)
 	} else if *params.VerificationType == "Email" {
 		emailContent := mailer.VerifyRegistrationMail("", token)
-		err = h.Mailer.SendMailWithBrevo(ctx, *params.Email, " ", "Verify Email Address", emailContent)
+		err = h.Mailer.SendMailWithBrevo(ctx, *params.Email, "friend", "Verify Email Address", emailContent)
 	} else {
 		emailContent := mailer.ResetPasswordMail(" ", token)
-		err = h.Mailer.SendMailWithBrevo(ctx, *params.Email, " ", "Verify Email Address", emailContent)
+		err = h.Mailer.SendMailWithBrevo(ctx, *params.Email, userExists.Name, "Verify Email Address", emailContent)
 	}
 	if err != nil {
 		h.Logger.ErrorContext(ctx, "An error occured while sending verification mail",
@@ -230,10 +230,10 @@ func (h *Handler) Login(c echo.Context) error {
 		}
 
 		cache.StringCache.Set(utils.LoginVerificationKey(*param.Email), token, 5*time.Minute)
-		
+
 		deviceCacheKey := fmt.Sprintf("PendingDevice:%s", strings.ToLower(*param.Email))
-        cache.StringCache.Set(deviceCacheKey, *param.LoginDevice, 5*time.Minute)
-		
+		cache.StringCache.Set(deviceCacheKey, *param.LoginDevice, 5*time.Minute)
+
 		h.Logger.InfoContext(ctx, "Operation Successful", "Details", map[string]any{
 			"Handler": "Login",
 			"Message": "User credentials were valid for login",

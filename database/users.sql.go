@@ -94,6 +94,26 @@ func (q *Queries) CheckUserExistsViaEmail(ctx context.Context, email string) (bo
 	return exists, err
 }
 
+const checkUserExistsViaEmail2 = `-- name: CheckUserExistsViaEmail2 :one
+SELECT 
+    name, 
+    TRUE AS exists
+FROM users 
+WHERE email = $1
+`
+
+type CheckUserExistsViaEmail2Row struct {
+	Name   string `json:"name"`
+	Exists bool   `json:"exists"`
+}
+
+func (q *Queries) CheckUserExistsViaEmail2(ctx context.Context, email string) (CheckUserExistsViaEmail2Row, error) {
+	row := q.db.QueryRow(ctx, checkUserExistsViaEmail2, email)
+	var i CheckUserExistsViaEmail2Row
+	err := row.Scan(&i.Name, &i.Exists)
+	return i, err
+}
+
 const createUser = `-- name: CreateUser :one
 INSERT INTO users(name, email, password, phone_number, is_admin)
 VALUES($1, $2, $3, $4, $5)
