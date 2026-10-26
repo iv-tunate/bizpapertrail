@@ -109,6 +109,19 @@ func (h *Handler) GetUserBusinesses(c echo.Context) error {
 		return utils.ErrorResponse(c, http.StatusBadRequest, "and error occured", err.Error())
 	}
 
+	if utils.IsManager(c) {
+		managerID, err := uuid.Parse(c.Get(utils.ActorIdKey).(string))
+		if err != nil {
+			return utils.ErrorResponse(c, http.StatusUnauthorized, "Invalid or Expired Token", nil)
+		}
+		assigned, err := h.DB.GetManagerBusinesses(ctx, managerID)
+		if err != nil {
+			statusCode, msg := utils.ParseDbError(err)
+			return utils.ErrorResponse(c, statusCode, msg, "An error occured while fetching business(es)")
+		}
+		return utils.SuccessResponse(c, 200, "Business account retrieved successfully", assigned, nil)
+	}
+
 	premium, err := h.DB.CheckPremiumStatus(ctx, userId)
 	if err != nil {
 		statusCode, msg := utils.ParseDbError(err)
@@ -220,10 +233,11 @@ func (h *Handler) UpdateBusinessAccount(c echo.Context) error {
 		h.Logger.ErrorContext(ctx, "bind failed", "error", err, "Handler:", handler)
 		return utils.ErrorResponse(c, http.StatusBadRequest, "An Error occured", http.StatusBadRequest)
 	}
-	err = h.DB.UpdateBusinessAccount(ctx, database.UpdateBusinessAccountParams{
-		ID:           business_id,
+	_, err = h.DB.UpdateBusinessAccount(ctx, database.UpdateBusinessAccountParams{
+		BusinessID:           business_id,
+		UserID:       userId,
 		BusinessName: reqBody.BusinessName,
-		LogoUrl:      reqBody.Logo,
+		LogoUrl:         reqBody.Logo,
 	})
 
 	if err != nil {

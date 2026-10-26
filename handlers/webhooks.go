@@ -25,7 +25,7 @@ func (h *Handler) PaystackSubscriptionWebhookHandler(c echo.Context) error {
 	if signature == "" {
 		h.Logger.ErrorContext(ctx, "Empty paystack header signature", "Details", map[string]any{
 			"handler": handler,
-			"ip":      c.RealIP(),
+			"ip":      utils.ClientIP(c),
 			"url":     c.Path(),
 		})
 		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid Paystack header signature", nil)
@@ -37,7 +37,7 @@ func (h *Handler) PaystackSubscriptionWebhookHandler(c echo.Context) error {
 	if err != nil {
 		h.Logger.ErrorContext(ctx, "Failed to read paystack request body", "Details", map[string]any{
 			"handler": handler,
-			"ip":      c.RealIP(),
+			"ip":      utils.ClientIP(c),
 			"url":     c.Path(),
 			"error":   err,
 		})
@@ -47,7 +47,7 @@ func (h *Handler) PaystackSubscriptionWebhookHandler(c echo.Context) error {
 	if ok := h.Paystack.VerifyPaystackSignature(rawBody, signature); !ok {
 		h.Logger.ErrorContext(ctx, "Invalid paystack request signature", "Details", map[string]any{
 			"handler": handler,
-			"ip":      c.RealIP(),
+			"ip":      utils.ClientIP(c),
 			"url":     c.Path(),
 		})
 		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid paystack request signature", nil)
@@ -74,6 +74,7 @@ func (h *Handler) PaystackSubscriptionWebhookHandler(c echo.Context) error {
 	qtx := h.DB.WithTx(tx)
 
 	var invalidatedUserID uuid.UUID
+	var supersededSubs []database.SupersedePremiumSubscriptionsRow
 
 	switch payload.Event {
 	case "charge.success":
@@ -169,6 +170,16 @@ func (h *Handler) PaystackSubscriptionWebhookHandler(c echo.Context) error {
 			providerSubID = uuid.New().String()
 		}
 
+		plan, err := qtx.GetPlan(ctx, uuid.UUID(pgUUID.Bytes))
+		if err != nil {
+			h.Logger.ErrorContext(ctx, "Failed to load plan for paystack webhook", "Details", map[string]any{
+				"handler": handler,
+				"error":   err,
+				"user_id": user_id,
+			})
+			return utils.ErrorResponse(c, http.StatusInternalServerError, "Unable to process webhook", nil)
+		}
+
 		userSubscription, err := qtx.CreateUserSubscription(ctx, database.CreateUserSubscriptionParams{
 			UserID:        user_id,
 			PlanID:        pgUUID,
@@ -177,6 +188,7 @@ func (h *Handler) PaystackSubscriptionWebhookHandler(c echo.Context) error {
 			Provider:      "PAYSTACK",
 			PlanName:      planName,
 			PeriodEnd:     periodEnd,
+			SubType:       plan.SubType,
 		})
 		if err != nil {
 			statusCode, msg := utils.ParseDbError(err)
@@ -240,6 +252,23 @@ func (h *Handler) PaystackSubscriptionWebhookHandler(c echo.Context) error {
 			return utils.ErrorResponse(c, http.StatusInternalServerError, "Unable to process webhook", nil)
 		}
 
+		if err := qtx.EndTrialSubscription(ctx, user_id); err != nil {
+			h.Logger.ErrorContext(ctx, "Failed to end the free trial", "Details", map[string]any{"handler": handler, "error": err, "user_id": user_id})
+			return utils.ErrorResponse(c, http.StatusInternalServerError, "Unable to process webhook", nil)
+		}
+
+		if plan.SubType == "premium-pro" {
+			replaced, err := qtx.SupersedePremiumSubscriptions(ctx, database.SupersedePremiumSubscriptionsParams{
+				UserID:        user_id,
+				ProviderSubID: providerSubID,
+			})
+			if err != nil {
+				h.Logger.ErrorContext(ctx, "Failed to retire the old premium subscription", "Details", map[string]any{"handler": handler, "error": err, "user_id": user_id})
+				return utils.ErrorResponse(c, http.StatusInternalServerError, "Unable to process webhook", nil)
+			}
+			supersededSubs = replaced
+		}
+
 	case "subscription.disable":
 		h.Logger.InfoContext(ctx, "Received subscription disable event from paystack", "Details", map[string]any{
 			"handler": handler,
@@ -281,6 +310,11 @@ func (h *Handler) PaystackSubscriptionWebhookHandler(c echo.Context) error {
 			return utils.ErrorResponse(c, http.StatusInternalServerError, "Unable to process webhook", nil)
 		}
 		invalidatedUserID = updatedUserID
+
+		if err := qtx.RecomputeUserPremium(ctx, updatedUserID); err != nil {
+			h.Logger.ErrorContext(ctx, "Failed to recompute premium status", "Details", map[string]any{"handler": handler, "error": err})
+			return utils.ErrorResponse(c, http.StatusInternalServerError, "Unable to process webhook", nil)
+		}
 	}
 
 	if err := tx.Commit(ctx); err != nil {
@@ -295,6 +329,8 @@ func (h *Handler) PaystackSubscriptionWebhookHandler(c echo.Context) error {
 		cacheKey := utils.UserDetailkey(invalidatedUserID.String())
 		cache.UserDetailsCache.Delete(cacheKey)
 	}
+
+	h.stopReplacedSubscriptions(ctx, supersededSubs)
 
 	return utils.SuccessResponse(c, http.StatusOK, "Webhook processed successfully", nil, nil)
 }

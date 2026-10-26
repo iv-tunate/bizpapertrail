@@ -69,13 +69,14 @@ func (q *Queries) ChangePassword(ctx context.Context, arg ChangePasswordParams) 
 }
 
 const checkPremiumStatus = `-- name: CheckPremiumStatus :one
-SELECT premium 
-FROM users 
-WHERE id = $1
+SELECT EXISTS (
+    SELECT 1 FROM user_subscriptions us
+    WHERE us.user_id = $1 AND us.status = 'active' AND us.period_end > NOW()
+) AS premium
 `
 
-func (q *Queries) CheckPremiumStatus(ctx context.Context, id uuid.UUID) (bool, error) {
-	row := q.db.QueryRow(ctx, checkPremiumStatus, id)
+func (q *Queries) CheckPremiumStatus(ctx context.Context, userID uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, checkPremiumStatus, userID)
 	var premium bool
 	err := row.Scan(&premium)
 	return premium, err
@@ -241,7 +242,38 @@ func (q *Queries) GetAllUsers(ctx context.Context) ([]GetAllUsersRow, error) {
 
 const getUserDetails = `-- name: GetUserDetails :one
 SELECT 
-    u.id, u.name, u.email, u.password, u.phone_number, u.created_at, u.updated_at, u.is_admin, u.verified, u.blacklisted, u.premium, u.allow_delete_invoice_receipt, u.last_login_device, u.last_login_at,
+    u.id, u.name, u.email, u.phone_number, u.created_at, u.updated_at, u.is_admin, u.verified,
+    u.blacklisted, u.allow_delete_invoice_receipt, u.last_login_at,
+    EXISTS (
+        SELECT 1 FROM user_subscriptions us
+        WHERE us.user_id = u.id AND us.status = 'active' AND us.period_end > NOW()
+    ) AS premium,
+    (
+        SELECT us.period_end FROM user_subscriptions us
+        WHERE us.user_id = u.id AND us.provider = 'TRIAL' AND us.status = 'active' AND us.period_end > NOW()
+          AND NOT EXISTS (
+              SELECT 1 FROM user_subscriptions p
+              WHERE p.user_id = u.id AND p.status = 'active' AND p.period_end > NOW() AND p.provider <> 'TRIAL'
+          )
+        LIMIT 1
+    ) AS trial_ends_at,
+    CASE
+        WHEN EXISTS (
+            SELECT 1 FROM user_subscriptions us
+            WHERE us.user_id = u.id AND us.provider = 'TRIAL' AND us.status = 'active' AND us.period_end > NOW()
+        ) AND NOT EXISTS (
+            SELECT 1 FROM user_subscriptions p
+            WHERE p.user_id = u.id AND p.status = 'active' AND p.period_end > NOW() AND p.provider <> 'TRIAL'
+        ) THEN 'active'
+        WHEN EXISTS (
+            SELECT 1 FROM user_subscriptions us
+            WHERE us.user_id = u.id AND us.provider = 'TRIAL' AND us.period_end <= NOW()
+        ) AND NOT EXISTS (
+            SELECT 1 FROM user_subscriptions p
+            WHERE p.user_id = u.id AND p.status = 'active' AND p.period_end > NOW()
+        ) THEN 'ended'
+        ELSE ''
+    END::text AS trial_status,
     b.business_name,
     b.id AS business_id,
     EXISTS (
@@ -249,7 +281,17 @@ SELECT
         WHERE us.user_id = u.id 
           AND us.status = 'active' 
           AND us.period_end > NOW()
-    ) AS has_active_subscription
+    ) AS has_active_subscription,
+    (
+        SELECT MAX(us.period_end)::timestamptz FROM user_subscriptions us
+        WHERE us.user_id = u.id AND us.status = 'active' AND us.period_end > NOW()
+    ) AS plan_ends_at,
+    COALESCE((
+        SELECT us.sub_type FROM user_subscriptions us
+        WHERE us.user_id = u.id AND us.status = 'active' AND us.period_end > NOW()
+        ORDER BY (us.sub_type = 'premium-pro') DESC
+        LIMIT 1
+    ), '')::text AS plan_type
 FROM users u
 INNER JOIN business_account b
     ON u.id = b.user_id
@@ -262,20 +304,22 @@ type GetUserDetailsRow struct {
 	ID                        uuid.UUID          `json:"id"`
 	Name                      string             `json:"name"`
 	Email                     string             `json:"email"`
-	Password                  string             `json:"password"`
 	PhoneNumber               string             `json:"phone_number"`
 	CreatedAt                 pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt                 pgtype.Timestamptz `json:"updated_at"`
 	IsAdmin                   bool               `json:"is_admin"`
 	Verified                  bool               `json:"verified"`
 	Blacklisted               bool               `json:"blacklisted"`
-	Premium                   bool               `json:"premium"`
 	AllowDeleteInvoiceReceipt bool               `json:"allow_delete_invoice_receipt"`
-	LastLoginDevice           string             `json:"last_login_device"`
 	LastLoginAt               pgtype.Timestamp   `json:"last_login_at"`
+	Premium                   bool               `json:"premium"`
+	TrialEndsAt               pgtype.Timestamptz `json:"trial_ends_at"`
+	TrialStatus               string             `json:"trial_status"`
 	BusinessName              string             `json:"business_name"`
 	BusinessID                uuid.UUID          `json:"business_id"`
 	HasActiveSubscription     bool               `json:"has_active_subscription"`
+	PlanEndsAt                pgtype.Timestamptz `json:"plan_ends_at"`
+	PlanType                  string             `json:"plan_type"`
 }
 
 func (q *Queries) GetUserDetails(ctx context.Context, id uuid.UUID) (GetUserDetailsRow, error) {
@@ -285,20 +329,22 @@ func (q *Queries) GetUserDetails(ctx context.Context, id uuid.UUID) (GetUserDeta
 		&i.ID,
 		&i.Name,
 		&i.Email,
-		&i.Password,
 		&i.PhoneNumber,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.IsAdmin,
 		&i.Verified,
 		&i.Blacklisted,
-		&i.Premium,
 		&i.AllowDeleteInvoiceReceipt,
-		&i.LastLoginDevice,
 		&i.LastLoginAt,
+		&i.Premium,
+		&i.TrialEndsAt,
+		&i.TrialStatus,
 		&i.BusinessName,
 		&i.BusinessID,
 		&i.HasActiveSubscription,
+		&i.PlanEndsAt,
+		&i.PlanType,
 	)
 	return i, err
 }
@@ -384,6 +430,20 @@ func (q *Queries) GetUserLoginDetails(ctx context.Context, email string) (GetUse
 		&i.Premium,
 	)
 	return i, err
+}
+
+const recomputeUserPremium = `-- name: RecomputeUserPremium :exec
+UPDATE users
+SET premium = EXISTS (
+    SELECT 1 FROM user_subscriptions us
+    WHERE us.user_id = $1 AND us.status = 'active' AND us.period_end > NOW()
+)
+WHERE users.id = $1
+`
+
+func (q *Queries) RecomputeUserPremium(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, recomputeUserPremium, userID)
+	return err
 }
 
 const setAdminStatus = `-- name: SetAdminStatus :one

@@ -5,6 +5,8 @@
 package database
 
 import (
+	"encoding/json"
+
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -31,6 +33,8 @@ type ArchivedInvoiceWithItem struct {
 	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
 	ReceiptGenerated pgtype.Bool        `json:"receipt_generated"`
 	Items            interface{}        `json:"items"`
+	TemplateKey      string             `json:"template_key"`
+	CreatedByName    string             `json:"created_by_name"`
 }
 
 type BusinessAccount struct {
@@ -62,6 +66,19 @@ type Inventory struct {
 	UpdatedAt  pgtype.Timestamptz `json:"updated_at"`
 }
 
+type InvoiceTemplate struct {
+	ID          uuid.UUID          `json:"id"`
+	Key         string             `json:"key"`
+	Name        string             `json:"name"`
+	Description string             `json:"description"`
+	Tier        string             `json:"tier"`
+	SortOrder   int32              `json:"sort_order"`
+	Config      json.RawMessage    `json:"config"`
+	IsActive    bool               `json:"is_active"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
+}
+
 type InvoiceWithItem struct {
 	InvoiceID        uuid.UUID          `json:"invoice_id"`
 	UserID           uuid.UUID          `json:"user_id"`
@@ -84,6 +101,8 @@ type InvoiceWithItem struct {
 	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
 	ReceiptGenerated pgtype.Bool        `json:"receipt_generated"`
 	Items            interface{}        `json:"items"`
+	TemplateKey      string             `json:"template_key"`
+	CreatedByName    string             `json:"created_by_name"`
 }
 
 type PaymentDetail struct {
@@ -132,6 +151,8 @@ type ReceiptWithItem struct {
 	Archived         bool               `json:"archived"`
 	ArchivedAt       pgtype.Timestamptz `json:"archived_at"`
 	ReceiptGenerated pgtype.Bool        `json:"receipt_generated"`
+	TemplateKey      string             `json:"template_key"`
+	CreatedByName    string             `json:"created_by_name"`
 }
 
 type SubscriptionPlan struct {
@@ -144,6 +165,8 @@ type SubscriptionPlan struct {
 	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
 	PlanCode       string             `json:"plan_code"`
 	SubType        string             `json:"sub_type"`
+	NgnPrice       pgtype.Numeric     `json:"ngn_price"`
+	IsActive       bool               `json:"is_active"`
 }
 
 type UserPolicy struct {

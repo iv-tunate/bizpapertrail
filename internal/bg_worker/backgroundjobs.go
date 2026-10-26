@@ -169,16 +169,19 @@ func StartBackgroundJob(h *handlers.Handler, ctx context.Context) {
 		}
 	}()
 
+	// Expire subscriptions and free trials. Every minute, and once on startup so a restart never leaves
+	// anything overdue. Each run gets its own timeout (a context made once outside the loop would be
+	// dead after its first 15 seconds). Access itself never waits for this job: every premium check
+	// compares period_end with NOW(), the job just keeps the stored status and flag in step.
 	go func() {
-		ticker := time.NewTicker(24 * time.Hour)
+		ticker := time.NewTicker(60 * time.Minute)
 		defer ticker.Stop()
 
-		dbCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
-		defer cancel()
 		runSubCleanUpJob := func() {
+			dbCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+			defer cancel()
 
-			err := h.DB.ExpireUserSubscriptions(dbCtx)
-			if err != nil {
+			if err := h.DB.ExpireUserSubscriptions(dbCtx); err != nil {
 				statusCode, msg := utils.ParseDbError(err)
 				h.Logger.ErrorContext(ctx, "An error occured:", "Details", map[string]any{
 					"db_error":    msg,
@@ -188,15 +191,22 @@ func StartBackgroundJob(h *handlers.Handler, ctx context.Context) {
 				})
 			}
 
-			h.Logger.InfoContext(ctx, "Subscription cleanup completed successfully")
+			if err := h.DB.SyncPremiumFlags(dbCtx); err != nil {
+				h.Logger.ErrorContext(ctx, "An error occured:", "Details", map[string]any{
+					"ERROR":    err,
+					"Location": "SyncPremiumFlags",
+				})
+			}
 		}
 
-		h.Logger.InfoContext(ctx, "Running daily subscription cleanup...")
 		runSubCleanUpJob()
-
-		for range ticker.C {
-			h.Logger.InfoContext(ctx, "Running daily subscription cleanup...")
-			runSubCleanUpJob()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				runSubCleanUpJob()
+			}
 		}
 	}()
 }

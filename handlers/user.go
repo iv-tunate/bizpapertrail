@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"github.com/iv-tunate/bizpapertrail/internal/models"
 	"github.com/iv-tunate/bizpapertrail/internal/utils"
 	"github.com/iv-tunate/bizpapertrail/internal/utils/mailer"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jellydator/ttlcache/v3"
 	"github.com/labstack/echo"
@@ -225,6 +227,24 @@ func (h *Handler) RegisterUser(c echo.Context) error {
 		return utils.ErrorResponse(c, statusCode, msg, http.StatusText(statusCode))
 	}
 
+	if _, err := qtx.ClaimTrial(ctx, database.ClaimTrialParams{Email: utils.CanonicalEmail(*params.Email), UserID: userRow.ID}); err == nil {
+		if err := qtx.CreateTrialSubscription(ctx, userRow.ID); err != nil {
+			statusCode, msg := utils.ParseDbError(err)
+			h.Logger.ErrorContext(ctx, "[ERROR]: Failed to start the free trial", "db_error", msg, "Handler", "RegisterUser")
+			return utils.ErrorResponse(c, statusCode, msg, http.StatusText(statusCode))
+		}
+		if err := qtx.RecomputeUserPremium(ctx, userRow.ID); err != nil {
+			statusCode, msg := utils.ParseDbError(err)
+			h.Logger.ErrorContext(ctx, "[ERROR]: Failed to switch premium on for the free trial", "db_error", msg, "Handler", "RegisterUser")
+			return utils.ErrorResponse(c, statusCode, msg, http.StatusText(statusCode))
+		}
+		userRow.Premium = true
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		statusCode, msg := utils.ParseDbError(err)
+		h.Logger.ErrorContext(ctx, "[ERROR]: Failed to claim the free trial", "db_error", msg, "Handler", "RegisterUser")
+		return utils.ErrorResponse(c, statusCode, msg, http.StatusText(statusCode))
+	}
+
 	token, err := utils.GenerateRandomToken(6)
 	if err != nil {
 		h.Logger.ErrorContext(ctx, "[ERROR] An error occured",
@@ -255,7 +275,6 @@ func (h *Handler) RegisterUser(c echo.Context) error {
 	cache.StringCache.Set(utils.EmailVerificationKey(*params.Email), token, 5*time.Minute)
 	h.Logger.InfoContext(ctx, "Verification Token successsfully generated and cached",
 		"Details", map[string]any{
-			"Token":      token,
 			"Expiration": expirationTime,
 		})
 
@@ -290,6 +309,15 @@ func (h *Handler) VerifyUser(c echo.Context) error {
 		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid Json Body", http.StatusText(400))
 	}
 
+	if errs := utils.ValidateParams(params); errs != nil {
+		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid email, token or verification type", errs)
+	}
+
+	verifyKey := strings.ToLower(*params.Email)
+	if utils.VerifyLimiter.Blocked(verifyKey) {
+		return utils.ErrorResponse(c, http.StatusTooManyRequests, "Too many wrong codes. Please wait 15 minutes and request a new code", http.StatusText(http.StatusTooManyRequests))
+	}
+
 	cacheKey := utils.Tenary(*params.VerificationType == "Email", utils.EmailVerificationKey(*params.Email), utils.LoginVerificationKey(*params.Email))
 
 	var item *ttlcache.Item[string, string]
@@ -298,6 +326,7 @@ func (h *Handler) VerifyUser(c echo.Context) error {
 		cacheKey = fmt.Sprintf("VerifyPassword:%s", *params.Email)
 		item = cache.StringCache.Get(cacheKey)
 		if item == nil || item.Value() != *params.Token {
+			utils.VerifyLimiter.Fail(verifyKey)
 			h.Logger.ErrorContext(ctx, "Missing or invalid cache item", "Details",
 				map[string]any{
 					"Handler":   "VerifyUser",
@@ -322,6 +351,7 @@ func (h *Handler) VerifyUser(c echo.Context) error {
 	item = cache.StringCache.Get(cacheKey)
 	deviceCacheKey := fmt.Sprintf("PendingDevice:%s", strings.ToLower(*params.Email))
 	if item == nil {
+		utils.VerifyLimiter.Fail(verifyKey)
 		h.Logger.ErrorContext(ctx, "Missing cache item", "Details",
 			map[string]any{
 				"Handler":   "VerifyUser",
@@ -349,6 +379,7 @@ func (h *Handler) VerifyUser(c echo.Context) error {
 	qtx := h.DB.WithTx(tx)
 
 	if item.Value() != *params.Token {
+		utils.VerifyLimiter.Fail(verifyKey)
 		h.Logger.InfoContext(ctx, "Invalid Verification Token",
 			"Details:", map[string]any{
 				"Handler":    "Verify User",
@@ -377,6 +408,9 @@ func (h *Handler) VerifyUser(c echo.Context) error {
 		userDetail = userRow
 	} else {
 		userRow, err := qtx.GetUserDetailsViaEmail(ctx, strings.ToLower(*params.Email))
+		if errors.Is(err, pgx.ErrNoRows) {
+			return h.verifyManagerLogin(c, strings.ToLower(*params.Email), cacheKey, deviceCacheKey)
+		}
 		if err != nil {
 			statusCode, msg := utils.ParseDbError(err)
 			h.Logger.ErrorContext(ctx, "[ERROR]: An error occured:", "db_error", msg, "email_attempted", *params.Email)
@@ -461,12 +495,24 @@ func (h *Handler) GetUserDetails(c echo.Context) error {
 		return utils.ErrorResponse(c, 400, "Empty or invalid user id param", nil)
 	}
 
+	role, _ := c.Get(utils.UserRoleKey).(string)
+	actor, _ := c.Get(utils.ActorIdKey).(string)
+	if role != utils.RoleAdmin && !strings.EqualFold(user_id, actor) {
+		return utils.ErrorResponse(c, http.StatusForbidden, "You can only view your own details", http.StatusText(http.StatusForbidden))
+	}
+	if role == utils.RoleManager {
+		return h.managerProfileResponse(c)
+	}
+
 	cacheKey := utils.UserDetailkey(user_id)
 	item := cache.UserDetailsCache.Get(cacheKey)
 
 	if item != nil {
-		h.Logger.InfoContext(ctx, "User Details Successfully retrieved", "Details", item.Value())
-		return utils.SuccessResponse(c, 200, "User Details successfully retrieved", item.Value(), nil)
+		cached := item.Value()
+		if !cached.PlanEndsAt.Valid || time.Now().Before(cached.PlanEndsAt.Time) {
+			return utils.SuccessResponse(c, 200, "User Details successfully retrieved", cached, nil)
+		}
+		cache.UserDetailsCache.Delete(cacheKey)
 	}
 
 	id, err := uuid.Parse(user_id)
@@ -485,7 +531,6 @@ func (h *Handler) GetUserDetails(c echo.Context) error {
 		return utils.ErrorResponse(c, statusCode, msg, http.StatusText(statusCode))
 	}
 	cache.UserDetailsCache.Set(cacheKey, userRow, ttlcache.DefaultTTL)
-	h.Logger.InfoContext(ctx, "User Details Successfully retrieved", "Details", userRow)
 	return utils.SuccessResponse(c, 200, "User Details successfully retrieved", userRow, nil)
 }
 

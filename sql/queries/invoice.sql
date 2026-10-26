@@ -1,6 +1,6 @@
 -- name: CreateInvoice :one
-INSERT INTO invoice(user_id, invoice_number, business_id, customer_name, customer_email, customer_phone, due_date, discount, tax, notes, delivery_address, po_number, status)
-VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+INSERT INTO invoice(user_id, invoice_number, business_id, customer_name, customer_email, customer_phone, due_date, discount, tax, notes, delivery_address, po_number, status, template_key, created_by_name)
+VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
 RETURNING id AS invoice_id;
 
 -- name: AddInvoiceItems :copyfrom
@@ -9,6 +9,12 @@ VALUES ($1, $2, $3, $4, $5, $6, $7);
 
 -- name: GetInvoiceById :one
 SELECT * FROM invoice_with_items WHERE invoice_id = $1;
+
+-- name: GetInvoiceScope :one
+SELECT user_id, business_id FROM invoice WHERE id = $1;
+
+-- name: GetInvoiceCustomerEmail :one
+SELECT customer_email FROM invoice WHERE id = $1 AND user_id = $2;
 
 -- name: GetUserInvoices :many
 SELECT * FROM invoice_with_items 
@@ -60,6 +66,8 @@ WITH invoice_detail AS (
       delivery_address = COALESCE($11, delivery_address),
       po_number        = COALESCE($12, po_number),
       status           = COALESCE($13, status), 
+      template_key     = COALESCE(NULLIF($14::text, ''), template_key),
+      created_by_name  = COALESCE(NULLIF($15::text, ''), created_by_name),
       updated_at       = NOW()
   WHERE invoice.id = $1 AND invoice.user_id = $2 AND invoice.business_id = $3
   RETURNING business_id, id AS updated_invoice_id

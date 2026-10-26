@@ -47,6 +47,22 @@ func (q *Queries) AddLogoUrl(ctx context.Context, arg AddLogoUrlParams) (string,
 	return logo_url, err
 }
 
+const businessBelongsToUser = `-- name: BusinessBelongsToUser :one
+SELECT EXISTS (SELECT 1 FROM business_account WHERE id = $1 AND user_id = $2)
+`
+
+type BusinessBelongsToUserParams struct {
+	ID     uuid.UUID `json:"id"`
+	UserID uuid.UUID `json:"user_id"`
+}
+
+func (q *Queries) BusinessBelongsToUser(ctx context.Context, arg BusinessBelongsToUserParams) (bool, error) {
+	row := q.db.QueryRow(ctx, businessBelongsToUser, arg.ID, arg.UserID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const deleteBusinessAccount = `-- name: DeleteBusinessAccount :exec
 DELETE FROM business_account WHERE id = $1 AND user_id = $2
 `
@@ -160,22 +176,38 @@ func (q *Queries) RemoveLogoUrl(ctx context.Context, arg RemoveLogoUrlParams) er
 	return err
 }
 
-const updateBusinessAccount = `-- name: UpdateBusinessAccount :exec
-UPDATE business_account 
-SET 
-    business_name = COALESCE($2, business_name),
-    logo_url = COALESCE($3, logo_url),
+const updateBusinessAccount = `-- name: UpdateBusinessAccount :execrows
+UPDATE business_account
+SET
+    business_name = COALESCE(
+        NULLIF($1::text, ''),
+        business_name
+    ),
+    logo_url = COALESCE(
+        NULLIF($2::text, ''),
+        logo_url
+    ),
     updated_at = NOW()
-WHERE id = $1
+WHERE id = $3
+  AND user_id = $4
 `
 
 type UpdateBusinessAccountParams struct {
-	ID           uuid.UUID `json:"id"`
 	BusinessName string    `json:"business_name"`
 	LogoUrl      string    `json:"logo_url"`
+	BusinessID   uuid.UUID `json:"business_id"`
+	UserID       uuid.UUID `json:"user_id"`
 }
 
-func (q *Queries) UpdateBusinessAccount(ctx context.Context, arg UpdateBusinessAccountParams) error {
-	_, err := q.db.Exec(ctx, updateBusinessAccount, arg.ID, arg.BusinessName, arg.LogoUrl)
-	return err
+func (q *Queries) UpdateBusinessAccount(ctx context.Context, arg UpdateBusinessAccountParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updateBusinessAccount,
+		arg.BusinessName,
+		arg.LogoUrl,
+		arg.BusinessID,
+		arg.UserID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

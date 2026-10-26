@@ -12,8 +12,25 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const checkPaidPlanType = `-- name: CheckPaidPlanType :one
+SELECT sub_type FROM user_subscriptions
+WHERE user_id = $1 AND status = 'active' AND period_end > NOW() AND provider <> 'TRIAL'
+ORDER BY (sub_type = 'premium-pro') DESC
+LIMIT 1
+`
+
+func (q *Queries) CheckPaidPlanType(ctx context.Context, userID uuid.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, checkPaidPlanType, userID)
+	var sub_type string
+	err := row.Scan(&sub_type)
+	return sub_type, err
+}
+
 const checkPremiumType = `-- name: CheckPremiumType :one
-SELECT sub_type FROM user_subscriptions WHERE user_id = $1 AND status = 'active' AND period_end > NOW()
+SELECT sub_type FROM user_subscriptions
+WHERE user_id = $1 AND status = 'active' AND period_end > NOW()
+ORDER BY (sub_type = 'premium-pro') DESC
+LIMIT 1
 `
 
 func (q *Queries) CheckPremiumType(ctx context.Context, userID uuid.UUID) (string, error) {
@@ -23,13 +40,44 @@ func (q *Queries) CheckPremiumType(ctx context.Context, userID uuid.UUID) (strin
 	return sub_type, err
 }
 
+const claimTrial = `-- name: ClaimTrial :one
+INSERT INTO trial_claims (email, user_id) VALUES ($1, $2)
+ON CONFLICT (email) DO NOTHING
+RETURNING email
+`
+
+type ClaimTrialParams struct {
+	Email  string    `json:"email"`
+	UserID uuid.UUID `json:"user_id"`
+}
+
+func (q *Queries) ClaimTrial(ctx context.Context, arg ClaimTrialParams) (string, error) {
+	row := q.db.QueryRow(ctx, claimTrial, arg.Email, arg.UserID)
+	var email string
+	err := row.Scan(&email)
+	return email, err
+}
+
+const createTrialSubscription = `-- name: CreateTrialSubscription :exec
+INSERT INTO user_subscriptions (user_id, plan_name, provider_sub_id, provider, status, period_start, period_end, sub_type)
+SELECT u.id, '3-Day Free Trial', 'trial_' || u.id::text, 'TRIAL', 'active', NOW(), NOW() + INTERVAL '3 days', 'premium'
+FROM users u WHERE u.id = $1
+ON CONFLICT (provider_sub_id) DO NOTHING
+`
+
+func (q *Queries) CreateTrialSubscription(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, createTrialSubscription, id)
+	return err
+}
+
 const createUserSubscription = `-- name: CreateUserSubscription :one
 INSERT INTO user_subscriptions(user_id, plan_id, provider_sub_id, plan_name, provider,
-status, period_end, period_start)
-VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())
+status, period_end, period_start, sub_type)
+VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), $8)
 ON CONFLICT (provider_sub_id)
 DO UPDATE 
 SET
+    sub_type = EXCLUDED.sub_type,
     period_end = COALESCE(EXCLUDED.period_end, user_subscriptions.period_end),
     status = COALESCE(EXCLUDED.status, user_subscriptions.status),
     period_start = 
@@ -49,6 +97,7 @@ type CreateUserSubscriptionParams struct {
 	Provider      string             `json:"provider"`
 	Status        string             `json:"status"`
 	PeriodEnd     pgtype.Timestamptz `json:"period_end"`
+	SubType       string             `json:"sub_type"`
 }
 
 func (q *Queries) CreateUserSubscription(ctx context.Context, arg CreateUserSubscriptionParams) (UserSubscription, error) {
@@ -60,6 +109,7 @@ func (q *Queries) CreateUserSubscription(ctx context.Context, arg CreateUserSubs
 		arg.Provider,
 		arg.Status,
 		arg.PeriodEnd,
+		arg.SubType,
 	)
 	var i UserSubscription
 	err := row.Scan(
@@ -90,6 +140,17 @@ func (q *Queries) DisableUserSubscription(ctx context.Context, providerSubID str
 	return err
 }
 
+const endTrialSubscription = `-- name: EndTrialSubscription :exec
+UPDATE user_subscriptions
+SET status = 'cancelled', updated_at = NOW()
+WHERE user_id = $1 AND provider = 'TRIAL' AND status = 'active'
+`
+
+func (q *Queries) EndTrialSubscription(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, endTrialSubscription, userID)
+	return err
+}
+
 const expireUserSubscriptions = `-- name: ExpireUserSubscriptions :exec
 WITH expired_subs AS(
     UPDATE user_subscriptions
@@ -97,8 +158,11 @@ WITH expired_subs AS(
     WHERE period_end <= NOW() AND status NOT IN ('expired', 'cancelled', 'inactive')
     RETURNING user_id
 )
-UPDATE users SET premium = false
-WHERE id IN (
+UPDATE users u SET premium = EXISTS (
+    SELECT 1 FROM user_subscriptions us
+    WHERE us.user_id = u.id AND us.status = 'active' AND us.period_end > NOW()
+)
+WHERE u.id IN (
     SELECT user_id FROM expired_subs
 )
 `
@@ -111,10 +175,36 @@ func (q *Queries) ExpireUserSubscriptions(ctx context.Context) error {
 const getActiveUserSubscription = `-- name: GetActiveUserSubscription :one
 SELECT id, user_id, plan_id, plan_name, status, period_start, period_end, provider_sub_id, provider, created_at, updated_at, sub_type FROM user_subscriptions 
 WHERE user_id = $1 AND status = 'active' AND period_end > NOW()
+ORDER BY (sub_type = 'premium-pro') DESC, period_end DESC
+LIMIT 1
 `
 
 func (q *Queries) GetActiveUserSubscription(ctx context.Context, userID uuid.UUID) (UserSubscription, error) {
 	row := q.db.QueryRow(ctx, getActiveUserSubscription, userID)
+	var i UserSubscription
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.PlanID,
+		&i.PlanName,
+		&i.Status,
+		&i.PeriodStart,
+		&i.PeriodEnd,
+		&i.ProviderSubID,
+		&i.Provider,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.SubType,
+	)
+	return i, err
+}
+
+const getSubscriptionByProviderID = `-- name: GetSubscriptionByProviderID :one
+SELECT id, user_id, plan_id, plan_name, status, period_start, period_end, provider_sub_id, provider, created_at, updated_at, sub_type FROM user_subscriptions WHERE provider_sub_id = $1
+`
+
+func (q *Queries) GetSubscriptionByProviderID(ctx context.Context, providerSubID string) (UserSubscription, error) {
+	row := q.db.QueryRow(ctx, getSubscriptionByProviderID, providerSubID)
 	var i UserSubscription
 	err := row.Scan(
 		&i.ID,
@@ -175,4 +265,80 @@ func (q *Queries) HasActiveSubscription(ctx context.Context, userID uuid.UUID) (
 	var has_active_subscription bool
 	err := row.Scan(&has_active_subscription)
 	return has_active_subscription, err
+}
+
+const supersedePremiumSubscriptions = `-- name: SupersedePremiumSubscriptions :many
+UPDATE user_subscriptions
+SET status = 'cancelled', updated_at = NOW()
+WHERE user_id = $1 AND sub_type = 'premium' AND status = 'active' AND provider_sub_id <> $2
+RETURNING provider_sub_id, provider
+`
+
+type SupersedePremiumSubscriptionsParams struct {
+	UserID        uuid.UUID `json:"user_id"`
+	ProviderSubID string    `json:"provider_sub_id"`
+}
+
+type SupersedePremiumSubscriptionsRow struct {
+	ProviderSubID string `json:"provider_sub_id"`
+	Provider      string `json:"provider"`
+}
+
+func (q *Queries) SupersedePremiumSubscriptions(ctx context.Context, arg SupersedePremiumSubscriptionsParams) ([]SupersedePremiumSubscriptionsRow, error) {
+	rows, err := q.db.Query(ctx, supersedePremiumSubscriptions, arg.UserID, arg.ProviderSubID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SupersedePremiumSubscriptionsRow
+	for rows.Next() {
+		var i SupersedePremiumSubscriptionsRow
+		if err := rows.Scan(&i.ProviderSubID, &i.Provider); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const syncPremiumFlags = `-- name: SyncPremiumFlags :exec
+UPDATE users u
+SET premium = EXISTS (
+    SELECT 1 FROM user_subscriptions us
+    WHERE us.user_id = u.id AND us.status = 'active' AND us.period_end > NOW()
+)
+WHERE u.premium IS DISTINCT FROM EXISTS (
+    SELECT 1 FROM user_subscriptions us
+    WHERE us.user_id = u.id AND us.status = 'active' AND us.period_end > NOW()
+)
+`
+
+func (q *Queries) SyncPremiumFlags(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, syncPremiumFlags)
+	return err
+}
+
+const updateSubscriptionFromProvider = `-- name: UpdateSubscriptionFromProvider :one
+UPDATE user_subscriptions
+SET period_end = $2,
+    status = COALESCE(NULLIF($3::text, ''), status),
+    updated_at = NOW()
+WHERE provider_sub_id = $1
+RETURNING user_id
+`
+
+type UpdateSubscriptionFromProviderParams struct {
+	ProviderSubID string             `json:"provider_sub_id"`
+	PeriodEnd     pgtype.Timestamptz `json:"period_end"`
+	Column3       string             `json:"column_3"`
+}
+
+func (q *Queries) UpdateSubscriptionFromProvider(ctx context.Context, arg UpdateSubscriptionFromProviderParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, updateSubscriptionFromProvider, arg.ProviderSubID, arg.PeriodEnd, arg.Column3)
+	var user_id uuid.UUID
+	err := row.Scan(&user_id)
+	return user_id, err
 }

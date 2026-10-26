@@ -37,6 +37,10 @@ func (h *Handler) GenerateReceipt(c echo.Context) error {
 		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid or missing receipt parameter(s). Check and try again", err)
 	}
 
+	if !h.canAccessInvoice(c, params.InvoiceID, user_id) {
+		return utils.ErrorResponse(c, http.StatusNotFound, "Invoice not found", http.StatusText(http.StatusNotFound))
+	}
+
 	tx, err := h.Pool.Begin(ctx)
 	defer tx.Rollback(ctx)
 
@@ -46,6 +50,8 @@ func (h *Handler) GenerateReceipt(c echo.Context) error {
 	if params.AmountPaid != nil {
 		_ = amount.Scan(fmt.Sprintf("%.2f", *params.AmountPaid))
 	}
+
+	createdByName, _ := c.Get(utils.ActorNameKey).(string)
 
 	receipt_id, err := qtx.CreateReceipt(ctx, database.CreateReceiptParams{
 		InvoiceID:     params.InvoiceID,
@@ -57,6 +63,7 @@ func (h *Handler) GenerateReceipt(c echo.Context) error {
 		PaymentMethod: params.PaymentMethod,
 		Notes:         utils.SafeString(params.Notes),
 		PaymentDate:   pgtype.Timestamptz{Time: params.PaymentDate, Valid: !params.PaymentDate.IsZero()},
+		CreatedByName: createdByName,
 	})
 
 	if err != nil {
@@ -145,6 +152,12 @@ func (h *Handler) UpdateReceipt(c echo.Context) error {
 		_ = amount.Scan(fmt.Sprintf("%.2f", *params.AmountPaid))
 	}
 
+	if !h.managerCanAccessReceipt(c, receipt_id, user_id) {
+		return utils.ErrorResponse(c, http.StatusNotFound, "Receipt not found", http.StatusText(http.StatusNotFound))
+	}
+
+	createdByName, _ := c.Get(utils.ActorNameKey).(string)
+
 	err = h.DB.UpdateReceipt(ctx, database.UpdateReceiptParams{
 		ID:            receipt_id,
 		UserID:        user_id,
@@ -154,6 +167,7 @@ func (h *Handler) UpdateReceipt(c echo.Context) error {
 		PaymentMethod: params.PaymentMethod,
 		Notes:         utils.SafeString(params.Notes),
 		PaymentDate:   pgtype.Timestamptz{Time: params.PaymentDate, Valid: !params.PaymentDate.IsZero()},
+		Column9:       createdByName,
 	})
 
 	if err != nil {
@@ -214,6 +228,7 @@ func (h *Handler) GetUserReceipts(c echo.Context) error {
 	}
 
 	receipts, err := h.DB.GetReceipts(ctx, database.GetReceiptsParams{
+		UserID:          user_id,
 		BusinessID:      pgtype.UUID{Bytes: bId, Valid: true},
 		ReceiptIssuedAt: pgtype.Timestamptz{Time: params.CreatedAt, Valid: !params.CreatedAt.IsZero()},
 	})
@@ -277,6 +292,7 @@ func (h *Handler) GetArchivedUserReceipts(c echo.Context) error {
 	}
 
 	receipts, err := h.DB.GetArchivedReceipts(ctx, database.GetArchivedReceiptsParams{
+		UserID:          user_id,
 		BusinessID:      pgtype.UUID{Bytes: bId, Valid: true},
 		ReceiptIssuedAt: pgtype.Timestamptz{Time: params.CreatedAt, Valid: !params.CreatedAt.IsZero()},
 	})
@@ -321,6 +337,10 @@ func (h *Handler) GetReceiptById(c echo.Context) error {
 		})
 
 		return utils.ErrorResponse(c, http.StatusBadRequest, "and error occured", err.Error())
+	}
+
+	if !h.managerCanAccessReceipt(c, receipt_id, user_id) {
+		return utils.ErrorResponse(c, http.StatusNotFound, "Receipt not found", http.StatusText(http.StatusNotFound))
 	}
 
 	receipt, err := h.DB.GetReceiptByID(ctx, database.GetReceiptByIDParams{
@@ -441,6 +461,10 @@ func (h *Handler) ArchiveReceipt(c echo.Context) error {
 		return utils.ErrorResponse(c, http.StatusBadRequest, "An error occured", err.Error())
 	}
 
+	if !h.managerCanAccessReceipt(c, receipt_id, user_id) {
+		return utils.ErrorResponse(c, http.StatusNotFound, "Receipt not found", http.StatusText(http.StatusNotFound))
+	}
+
 	err = h.DB.ArchiveReceipt(ctx, database.ArchiveReceiptParams{
 		ID:     receipt_id,
 		UserID: user_id,
@@ -487,6 +511,10 @@ func (h *Handler) UnArchiveReceipt(c echo.Context) error {
 		})
 
 		return utils.ErrorResponse(c, http.StatusBadRequest, "and error occured", err.Error())
+	}
+
+	if !h.managerCanAccessReceipt(c, receipt_id, user_id) {
+		return utils.ErrorResponse(c, http.StatusNotFound, "Receipt not found", http.StatusText(http.StatusNotFound))
 	}
 
 	err = h.DB.UnarchiveReceipt(ctx, database.UnarchiveReceiptParams{

@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"github.com/iv-tunate/bizpapertrail/internal/models"
 	"github.com/iv-tunate/bizpapertrail/internal/utils"
 	"github.com/iv-tunate/bizpapertrail/internal/utils/mailer"
+	"github.com/jackc/pgx/v5"
 	"github.com/jellydator/ttlcache/v3"
 	"github.com/labstack/echo"
 	"golang.org/x/crypto/bcrypt"
@@ -26,7 +28,7 @@ func (h *Handler) RefreshJwtToken(c echo.Context) error {
 	param := &body{}
 	ctx := c.Request().Context()
 
-	user_id := c.Get(utils.UserIdKey).(string)
+	user_id := c.Get(utils.ActorIdKey).(string)
 	if user_id == "" {
 		h.Logger.InfoContext(ctx, "Missing user id", "Details", map[string]any{
 			"handler": handler,
@@ -62,6 +64,7 @@ func (h *Handler) RefreshJwtToken(c echo.Context) error {
 		Role:        claims.Role,
 		Verified:    claims.Verified,
 		Blacklisted: claims.Blacklisted,
+		OwnerID:     claims.OwnerID,
 	}
 	accessToken, err := auth.GenerateJwtToken(userClaims)
 
@@ -79,8 +82,9 @@ func (h *Handler) RefreshJwtToken(c echo.Context) error {
 			"Handler": handler,
 			"claims":  claims,
 		})
-		cache.StringCache.Set(utils.RefreshTokenKey(claims.UserID), refreshToken, 7*24*time.Hour)
+		return utils.ErrorResponse(c, 500, "failed to generate token", err)
 	}
+	cache.StringCache.Set(utils.RefreshTokenKey(claims.UserID), refreshToken, 7*24*time.Hour)
 
 	h.Logger.InfoContext(ctx, "Jwt Token generated successfully", "Details", map[string]any{
 		"Handler": handler,
@@ -107,7 +111,18 @@ func (h *Handler) RequestVerificationToken(c echo.Context) error {
 		return utils.ErrorResponse(c, http.StatusBadRequest, "An Error occured", http.StatusBadRequest)
 	}
 
+	limiterKey := strings.ToLower(*params.Email) + "|" + utils.ClientIP(c)
+	if utils.CodeLimiter.Blocked(limiterKey) {
+		return utils.ErrorResponse(c, http.StatusTooManyRequests, "Too many requests. Please wait a few minutes and try again", http.StatusText(http.StatusTooManyRequests))
+	}
+	utils.CodeLimiter.Fail(limiterKey)
+
 	userExists, err := h.DB.CheckUserExistsViaEmail2(ctx, strings.ToLower(*params.Email))
+	if errors.Is(err, pgx.ErrNoRows) {
+		if mgr, mErr := h.DB.CheckManagerExistsViaEmail(ctx, strings.ToLower(*params.Email)); mErr == nil {
+			userExists.Name, userExists.Exists, err = mgr.Name, true, nil
+		}
+	}
 	if err != nil {
 		statusCode, msg := utils.ParseDbError(err)
 		h.Logger.ErrorContext(ctx, "An error occured:", "db_error", msg, "email_attempted", *params.Email, "Handler", handler)
@@ -188,7 +203,20 @@ func (h *Handler) Login(c echo.Context) error {
 		return utils.ErrorResponse(c, http.StatusBadRequest, "An Error occured", http.StatusBadRequest)
 	}
 
-	userRow, err := h.DB.GetUserLoginDetails(ctx, strings.ToLower(*param.Email))
+	if err := utils.ValidateParams(*param); err != nil {
+		return utils.ErrorResponse(c, http.StatusBadRequest, "Incorrect email or password", http.StatusText(400))
+	}
+
+	loginEmail := strings.ToLower(*param.Email)
+	limiterKey := loginEmail + "|" + utils.ClientIP(c)
+	if utils.LoginLimiter.Blocked(limiterKey) || utils.LoginEmailLimiter.Blocked(loginEmail) {
+		return utils.ErrorResponse(c, http.StatusTooManyRequests, "Too many failed attempts. Please wait 15 minutes and try again", http.StatusText(http.StatusTooManyRequests))
+	}
+
+	userRow, err := h.DB.GetUserLoginDetails(ctx, loginEmail)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return h.managerLogin(c, loginEmail, *param.Password, *param.LoginDevice, limiterKey)
+	}
 	if err != nil {
 		_, msg := utils.ParseDbError(err)
 		h.Logger.ErrorContext(ctx, "An error occured:", "db_error", msg, "email_attempted", *param.Email, "Handler", "Login")
@@ -198,8 +226,11 @@ func (h *Handler) Login(c echo.Context) error {
 	err = bcrypt.CompareHashAndPassword([]byte(userRow.Password), []byte(*param.Password))
 	if err != nil {
 		h.Logger.ErrorContext(ctx, "Wrong password", "email_attempted", *param.Email, "Handler", "Login", "err:", err)
+		utils.LoginLimiter.Fail(limiterKey)
+		utils.LoginEmailLimiter.Fail(loginEmail)
 		return utils.ErrorResponse(c, 400, "Incorrect email or password", http.StatusText(400))
 	}
+	utils.LoginLimiter.Reset(limiterKey)
 
 	if !strings.EqualFold(userRow.LastLoginDevice, *param.LoginDevice) {
 
@@ -238,7 +269,6 @@ func (h *Handler) Login(c echo.Context) error {
 			"Handler": "Login",
 			"Message": "User credentials were valid for login",
 			"Email":   userRow.Email,
-			"Token":   token,
 		})
 
 		return utils.SuccessResponse(c, 200, "Operation Successful", nil, nil)
@@ -281,6 +311,7 @@ func (h *Handler) Login(c echo.Context) error {
 		cache.StringCache.Set(utils.RefreshTokenKey(claims.UserID), refreshToken, 7*24*time.Hour)
 
 		h.Logger.InfoContext(ctx, "Login Successful", "claims:", claims)
+		userRow.Password = ""
 		return utils.SuccessResponse(c, 200, "Login Successful", userRow, map[string]any{
 			"access_token":  token,
 			"refresh_token": refreshToken,
@@ -330,7 +361,7 @@ func (h *Handler) ResetPassword(c echo.Context) error {
 	type jsonBody struct {
 		Email           *string `json:"email" validate:"required,email"`
 		ResetToken      *string `json:"reset_token" validate:"required"`
-		NewPassword     *string `json:"new_password" validate:"required"`
+		NewPassword     *string `json:"new_password" validate:"required,min=8,password"`
 		ConfirmPassword *string `json:"confirm_password" validate:"required"`
 	}
 
@@ -342,11 +373,13 @@ func (h *Handler) ResetPassword(c echo.Context) error {
 		return utils.ErrorResponse(c, http.StatusBadRequest, "An Error occured", http.StatusBadRequest)
 	}
 
+	if errMap := utils.ValidateParams(*params); errMap != nil {
+		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid email, reset token or password", errMap)
+	}
+
 	if *params.NewPassword != *params.ConfirmPassword {
 		h.Logger.ErrorContext(ctx, "Password and confirm password do not match", "Details", map[string]any{
-			"Handler":        "Login",
-			"Password":       *params.NewPassword,
-			"ConfirmPassord": *params.ConfirmPassword,
+			"Handler": "ResetPassword",
 		})
 		return utils.ErrorResponse(c, http.StatusBadRequest, "Password and confirm password do not match", http.StatusBadRequest)
 	}
@@ -373,10 +406,17 @@ func (h *Handler) ResetPassword(c echo.Context) error {
 
 	password := string(hashPassword)
 
-	err = h.DB.ChangePassword(ctx, database.ChangePasswordParams{
-		Password: password,
-		Email:    strings.ToLower(*params.Email),
-	})
+	if _, mgrErr := h.DB.CheckManagerExistsViaEmail(ctx, strings.ToLower(*params.Email)); mgrErr == nil {
+		err = h.DB.ChangeManagerPassword(ctx, database.ChangeManagerPasswordParams{
+			Passwordhash: password,
+			Email:        strings.ToLower(*params.Email),
+		})
+	} else {
+		err = h.DB.ChangePassword(ctx, database.ChangePasswordParams{
+			Password: password,
+			Email:    strings.ToLower(*params.Email),
+		})
+	}
 
 	if err != nil {
 		statusCode, msg := utils.ParseDbError(err)

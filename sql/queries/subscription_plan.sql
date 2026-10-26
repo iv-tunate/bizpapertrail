@@ -14,12 +14,18 @@ WHERE id = $1;
 -- name: GetPlanByCode :one
 SELECT *
 FROM subscription_plans
-WHERE plan_code = $1;
+WHERE plan_code = $1 AND is_active = TRUE;
 
 -- name: GetPlans :many
 SELECT *
 FROM subscription_plans
+WHERE is_active = TRUE
 ORDER BY price ASC;
+
+-- name: GetPlanByPriceID :one
+SELECT *
+FROM subscription_plans
+WHERE price_id = $1 AND is_active = TRUE;
 
 -- name: UpdatePlan :exec
 UPDATE subscription_plans

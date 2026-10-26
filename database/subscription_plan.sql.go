@@ -52,7 +52,7 @@ func (q *Queries) DeletePlan(ctx context.Context, id uuid.UUID) error {
 }
 
 const getPlan = `-- name: GetPlan :one
-SELECT id, plan_name, duration_months, price, price_id, created_at, updated_at, plan_code, sub_type
+SELECT id, plan_name, duration_months, price, price_id, created_at, updated_at, plan_code, sub_type, ngn_price, is_active
 FROM subscription_plans
 WHERE id = $1
 `
@@ -70,14 +70,16 @@ func (q *Queries) GetPlan(ctx context.Context, id uuid.UUID) (SubscriptionPlan, 
 		&i.UpdatedAt,
 		&i.PlanCode,
 		&i.SubType,
+		&i.NgnPrice,
+		&i.IsActive,
 	)
 	return i, err
 }
 
 const getPlanByCode = `-- name: GetPlanByCode :one
-SELECT id, plan_name, duration_months, price, price_id, created_at, updated_at, plan_code, sub_type
+SELECT id, plan_name, duration_months, price, price_id, created_at, updated_at, plan_code, sub_type, ngn_price, is_active
 FROM subscription_plans
-WHERE plan_code = $1
+WHERE plan_code = $1 AND is_active = TRUE
 `
 
 func (q *Queries) GetPlanByCode(ctx context.Context, planCode string) (SubscriptionPlan, error) {
@@ -93,13 +95,41 @@ func (q *Queries) GetPlanByCode(ctx context.Context, planCode string) (Subscript
 		&i.UpdatedAt,
 		&i.PlanCode,
 		&i.SubType,
+		&i.NgnPrice,
+		&i.IsActive,
+	)
+	return i, err
+}
+
+const getPlanByPriceID = `-- name: GetPlanByPriceID :one
+SELECT id, plan_name, duration_months, price, price_id, created_at, updated_at, plan_code, sub_type, ngn_price, is_active
+FROM subscription_plans
+WHERE price_id = $1 AND is_active = TRUE
+`
+
+func (q *Queries) GetPlanByPriceID(ctx context.Context, priceID string) (SubscriptionPlan, error) {
+	row := q.db.QueryRow(ctx, getPlanByPriceID, priceID)
+	var i SubscriptionPlan
+	err := row.Scan(
+		&i.ID,
+		&i.PlanName,
+		&i.DurationMonths,
+		&i.Price,
+		&i.PriceID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.PlanCode,
+		&i.SubType,
+		&i.NgnPrice,
+		&i.IsActive,
 	)
 	return i, err
 }
 
 const getPlans = `-- name: GetPlans :many
-SELECT id, plan_name, duration_months, price, price_id, created_at, updated_at, plan_code, sub_type
+SELECT id, plan_name, duration_months, price, price_id, created_at, updated_at, plan_code, sub_type, ngn_price, is_active
 FROM subscription_plans
+WHERE is_active = TRUE
 ORDER BY price ASC
 `
 
@@ -122,6 +152,8 @@ func (q *Queries) GetPlans(ctx context.Context) ([]SubscriptionPlan, error) {
 			&i.UpdatedAt,
 			&i.PlanCode,
 			&i.SubType,
+			&i.NgnPrice,
+			&i.IsActive,
 		); err != nil {
 			return nil, err
 		}

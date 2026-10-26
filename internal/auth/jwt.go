@@ -15,6 +15,7 @@ type Claims struct {
 	Role        string `json:"role"`
 	Verified    bool   `json:"Verified"`
 	Blacklisted bool   `json:"Blacklisted"`
+	OwnerID     string `json:"owner_id,omitempty"`
 	jwt.RegisteredClaims
 }
 
@@ -28,6 +29,7 @@ func GenerateJwtToken(claims models.UserClaims) (string, error) {
 		Role:        claims.Role,
 		Verified:    claims.Verified,
 		Blacklisted: claims.Blacklisted,
+		OwnerID:     claims.OwnerID,
 		RegisteredClaims: jwt.RegisteredClaims{
 			ExpiresAt: jwt.NewNumericDate(time.Now().Add(24 * time.Hour)),
 			IssuedAt:  jwt.NewNumericDate(time.Now()),
@@ -41,7 +43,7 @@ func GenerateJwtToken(claims models.UserClaims) (string, error) {
 func ValidateToken(tokenStr string) (*Claims, *jwt.Token, error) {
 	claims := &Claims{}
 
-	token, err := jwt.ParseWithClaims(tokenStr, claims, func(t *jwt.Token) (any, error) {
+	token, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS512"})).ParseWithClaims(tokenStr, claims, func(t *jwt.Token) (any, error) {
 		return []byte(os.Getenv("JUUT_SICKRIT")), nil
 	})
 
@@ -58,6 +60,7 @@ func GenerateRefreshToken(claims models.UserClaims) (string, error) {
 		Role:        claims.Role,
 		Verified:    claims.Verified,
 		Blacklisted: claims.Blacklisted,
+		OwnerID:     claims.OwnerID,
 		RegisteredClaims: jwt.RegisteredClaims{
 			ExpiresAt: jwt.NewNumericDate(time.Now().Add(20 * time.Minute)),
 			IssuedAt:  jwt.NewNumericDate(time.Now()),
@@ -71,7 +74,7 @@ func GenerateRefreshToken(claims models.UserClaims) (string, error) {
 func ValidateRefreshToken(tokenStr string) (*Claims, error) {
 	claims := &Claims{}
 
-	token, err := jwt.ParseWithClaims(tokenStr, claims, func(t *jwt.Token) (any, error) {
+	token, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(tokenStr, claims, func(t *jwt.Token) (any, error) {
 		return []byte(os.Getenv("JWT_REFRESH_SECRET")), nil
 	})
 

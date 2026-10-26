@@ -52,6 +52,18 @@ func (h *Handler) CreateInvoice(c echo.Context) error {
 		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid or missing invoice parameter(s). Check and try again", err)
 	}
 
+	if !h.ownsBusiness(ctx, business_id, user_id) || !utils.ManagerCanAccessBusiness(c, business_id) {
+		return utils.ErrorResponse(c, http.StatusForbidden, "You do not have access to this business", http.StatusText(http.StatusForbidden))
+	}
+
+	templateKey, tplStatus, tplMsg := h.resolveTemplate(ctx, user_id, params.TemplateKey)
+	if tplStatus != 0 {
+		return utils.ErrorResponse(c, tplStatus, tplMsg, http.StatusText(tplStatus))
+	}
+	if templateKey == "" {
+		templateKey = "classic"
+	}
+
 	tx, err := h.Pool.Begin(ctx)
 	defer tx.Rollback(ctx)
 
@@ -104,6 +116,8 @@ func (h *Handler) CreateInvoice(c echo.Context) error {
 		dueDate = pgtype.Date{Time: *params.DueDate, Valid: true}
 	}
 
+	createdByName, _ := c.Get(utils.ActorNameKey).(string)
+
 	invoice_id, err := qtx.CreateInvoice(ctx, database.CreateInvoiceParams{
 		UserID:          user_id,
 		InvoiceNumber:   invoice_num,
@@ -118,6 +132,8 @@ func (h *Handler) CreateInvoice(c echo.Context) error {
 		DeliveryAddress: utils.SafeString(params.DeliveryAddress),
 		PoNumber:        utils.SafeString(params.PoNumber),
 		Status:          utils.SafeString(params.Status),
+		TemplateKey:     templateKey,
+		CreatedByName:   createdByName,
 	})
 
 	if err != nil {
@@ -264,6 +280,17 @@ func (h *Handler) UpdateInvoice(c echo.Context) error {
 
 	qtx := h.DB.WithTx(tx)
 
+	if !h.canAccessInvoice(c, invoice_id, user_id) ||
+		!h.ownsBusiness(ctx, params.BusinessID, user_id) ||
+		!utils.ManagerCanAccessBusiness(c, params.BusinessID) {
+		return utils.ErrorResponse(c, http.StatusNotFound, "Invoice not found", http.StatusText(http.StatusNotFound))
+	}
+
+	templateKey, tplStatus, tplMsg := h.resolveTemplate(ctx, user_id, params.TemplateKey)
+	if tplStatus != 0 {
+		return utils.ErrorResponse(c, tplStatus, tplMsg, http.StatusText(tplStatus))
+	}
+
 	var discountNumeric pgtype.Numeric
 	var taxNumeric pgtype.Numeric
 	if params.Discount != nil {
@@ -279,6 +306,8 @@ func (h *Handler) UpdateInvoice(c echo.Context) error {
 		dueDate = pgtype.Date{Time: *params.DueDate, Valid: true}
 	}
 
+	createdByName, _ := c.Get(utils.ActorNameKey).(string)
+
 	invoice, err := qtx.UpdateInvoice(ctx, database.UpdateInvoiceParams{
 		ID:              invoice_id,
 		UserID:          user_id,
@@ -293,6 +322,8 @@ func (h *Handler) UpdateInvoice(c echo.Context) error {
 		PoNumber:        utils.SafeString(params.PoNumber),
 		Discount:        discountNumeric,
 		Tax:             taxNumeric,
+		Column14:        templateKey,
+		Column15:        createdByName,
 	})
 
 	if err != nil {
@@ -356,23 +387,6 @@ func (h *Handler) UpdateInvoice(c echo.Context) error {
 		})
 		return utils.ErrorResponse(c, statusCode, msg, http.StatusText(statusCode))
 	}
-
-	// err = qtx.UpdateInvoiceReceiptGenerationStatusFalse(ctx, database.UpdateInvoiceReceiptGenerationStatusFalseParams{
-	// 	ID: invoice.ID,
-	// 	UserID: user_id,
-	// })
-
-	// if err != nil {
-	// 	statusCode, msg := utils.ParseDbError(err)
-	// 	h.Logger.ErrorContext(ctx, "[ERROR]: An error occurred while updating invoice receipt generation status", "Details:", map[string]any{
-	// 		"Error": msg,
-	// 		"Location": handler,
-	// 		"user_id": user_id,
-	// 		"invoice_id": invoice_id,
-	// 		"BusinessName": invoice.BusinessName,
-	// 	})
-	// 	return utils.ErrorResponse(c, statusCode, msg, http.StatusText(statusCode))
-	// }
 
 	if err := tx.Commit(ctx); err != nil {
 		h.Logger.ErrorContext(ctx, "[ERROR] An error occured while commiting the transaction",
@@ -535,6 +549,15 @@ func (h *Handler) GetInvoiceById(c echo.Context) error {
 		return utils.ErrorResponse(c, http.StatusBadRequest, "and error occured", err.Error())
 	}
 
+	userID, err := uuid.Parse(c.Get(utils.UserIdKey).(string))
+	if err != nil {
+		return utils.ErrorResponse(c, http.StatusBadRequest, "and error occured", err.Error())
+	}
+
+	if !h.canAccessInvoice(c, invoice_id, userID) {
+		return utils.ErrorResponse(c, http.StatusNotFound, "Invoice not found", http.StatusText(http.StatusNotFound))
+	}
+
 	invoice, err := h.DB.GetInvoiceById(ctx, invoice_id)
 	if err != nil {
 		statusCode, msg := utils.ParseDbError(err)
@@ -650,6 +673,10 @@ func (h *Handler) UpdateInvoiceStatus(c echo.Context) error {
 		return utils.ErrorResponse(c, http.StatusBadRequest, "and error occured", err.Error())
 	}
 
+	if !h.managerCanAccessInvoice(c, invoice_id, user_id) {
+		return utils.ErrorResponse(c, http.StatusNotFound, "Invoice not found", http.StatusText(http.StatusNotFound))
+	}
+
 	err = h.DB.UpdateInvoiceStatus(ctx, database.UpdateInvoiceStatusParams{
 		ID:     invoice_id,
 		UserID: user_id,
@@ -699,6 +726,10 @@ func (h *Handler) ArchiveInvoice(c echo.Context) error {
 		return utils.ErrorResponse(c, http.StatusBadRequest, "and error occured", err.Error())
 	}
 
+	if !h.managerCanAccessInvoice(c, invoice_id, user_id) {
+		return utils.ErrorResponse(c, http.StatusNotFound, "Invoice not found", http.StatusText(http.StatusNotFound))
+	}
+
 	err = h.DB.ArchiveInvoice(ctx, database.ArchiveInvoiceParams{
 		ID:     invoice_id,
 		UserID: user_id,
@@ -745,6 +776,10 @@ func (h *Handler) UnArchiveInvoice(c echo.Context) error {
 		})
 
 		return utils.ErrorResponse(c, http.StatusBadRequest, "and error occured", err.Error())
+	}
+
+	if !h.managerCanAccessInvoice(c, invoice_id, user_id) {
+		return utils.ErrorResponse(c, http.StatusNotFound, "Invoice not found", http.StatusText(http.StatusNotFound))
 	}
 
 	err = h.DB.UnarchiveInvoice(ctx, database.UnarchiveInvoiceParams{
@@ -828,6 +863,15 @@ func (h *Handler) SendDueDateReminder(c echo.Context) error {
 		h.Logger.WarnContext(ctx, "[WARN]: Attempt to send due date reminder by non premium user", "user_id", userId)
 		return utils.ErrorResponse(c, http.StatusForbidden, "This is a premium feature meant for only pro users, kindly upgrade to premium", nil)
 	}
+
+	if !h.canAccessInvoice(c, invoice_id, userId) {
+		return utils.ErrorResponse(c, http.StatusNotFound, "Invoice not found", http.StatusText(http.StatusNotFound))
+	}
+	savedEmail, err := h.DB.GetInvoiceCustomerEmail(ctx, database.GetInvoiceCustomerEmailParams{ID: invoice_id, UserID: userId})
+	if err != nil || savedEmail == "" {
+		return utils.ErrorResponse(c, http.StatusBadRequest, "This invoice has no customer email saved. Add one first", nil)
+	}
+	params.CustomerEmail = savedEmail
 
 	invoice_url, err := h.DB.GetInvoiceLink(ctx, invoice_id)
 	if err != nil {

@@ -48,26 +48,6 @@ func (h Handler) InitiateSubscriptionOnPaystack(c echo.Context) error {
 		return utils.ErrorResponse(c, 400, "Empty or invalid user id param", nil)
 	}
 
-	hasActiveSub, err := h.DB.HasActiveSubscription(ctx, userId)
-	if err != nil {
-		statusCode, msg := utils.ParseDbError(err)
-		h.Logger.ErrorContext(ctx, "An error occured while checking if user has an active subscription", "Details", map[string]any{
-			"Location": handler,
-			"error":    err.Error(),
-			"msg":      msg,
-		})
-		return utils.ErrorResponse(c, statusCode, msg, nil)
-	}
-
-	if hasActiveSub == true {
-		h.Logger.InfoContext(ctx, "User with active subscription tried to subscribe again", "Details", map[string]any{
-			"Location": handler,
-			"user_id":  userId,
-		})
-
-		return utils.ErrorResponse(c, http.StatusConflict, "You have an active subscription already", http.StatusText(http.StatusConflict))
-	}
-
 	email, err := h.DB.GetUserEmail(ctx, userId)
 	if err != nil {
 		statusCode, msg := utils.ParseDbError(err)
@@ -91,14 +71,18 @@ func (h Handler) InitiateSubscriptionOnPaystack(c echo.Context) error {
 		return utils.ErrorResponse(c, statusCode, msg, nil)
 	}
 
-	var ngnPrice float64 = body.Price
+	if status, msg := h.checkCanSubscribe(c, userId, plan.SubType); status != 0 {
+		return utils.ErrorResponse(c, status, msg, http.StatusText(status))
+	}
 
-	if plan.DurationMonths == 6 {
-		ngnPrice = 27800
-	} else if plan.DurationMonths == 4 || plan.DurationMonths == 3 {
-		ngnPrice = 19500
-	} else if plan.DurationMonths == 1 {
-		ngnPrice = 4999
+	ngnPrice := body.Price
+	if plan.NgnPrice.Valid {
+		if v, err := plan.NgnPrice.Float64Value(); err == nil && v.Valid && v.Float64 > 0 {
+			ngnPrice = v.Float64
+		}
+	}
+	if ngnPrice <= 0 {
+		return utils.ErrorResponse(c, 400, "This plan has no price set", nil)
 	}
 
 	payload := &subscription.PaystackInitializationRequest{
@@ -111,6 +95,7 @@ func (h Handler) InitiateSubscriptionOnPaystack(c echo.Context) error {
 			"plan_name":     plan.PlanName,
 			"plan_amount":   plan.Price,
 			"plan_interval": plan.DurationMonths,
+			"sub_type":      plan.SubType,
 		},
 	}
 

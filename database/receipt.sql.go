@@ -29,8 +29,8 @@ func (q *Queries) ArchiveReceipt(ctx context.Context, arg ArchiveReceiptParams) 
 }
 
 const createReceipt = `-- name: CreateReceipt :one
-INSERT INTO receipt(invoice_id, user_id, customer_name, customer_email, customer_phone, amount_paid, payment_method, payment_date, notes)
-VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9)
+INSERT INTO receipt(invoice_id, user_id, customer_name, customer_email, customer_phone, amount_paid, payment_method, payment_date, notes, created_by_name)
+VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 RETURNING id
 `
 
@@ -44,6 +44,7 @@ type CreateReceiptParams struct {
 	PaymentMethod string             `json:"payment_method"`
 	PaymentDate   pgtype.Timestamptz `json:"payment_date"`
 	Notes         string             `json:"notes"`
+	CreatedByName string             `json:"created_by_name"`
 }
 
 func (q *Queries) CreateReceipt(ctx context.Context, arg CreateReceiptParams) (uuid.UUID, error) {
@@ -57,6 +58,7 @@ func (q *Queries) CreateReceipt(ctx context.Context, arg CreateReceiptParams) (u
 		arg.PaymentMethod,
 		arg.PaymentDate,
 		arg.Notes,
+		arg.CreatedByName,
 	)
 	var id uuid.UUID
 	err := row.Scan(&id)
@@ -95,20 +97,22 @@ func (q *Queries) DeleteReceipt(ctx context.Context, arg DeleteReceiptParams) (u
 }
 
 const getArchivedReceipts = `-- name: GetArchivedReceipts :many
-SELECT receipt_id, amount_paid, payment_method, payment_date, receipt_notes, receipt_issued_at, customer_email, customer_name, customer_phone, user_id, business_name, business_id, discount, tax, delivery_address, po_number, invoice_number, invoice_notes, items, currency, archived, archived_at, receipt_generated FROM receipt_with_items
-WHERE business_id = $1
-AND receipt_issued_at < $2 
+SELECT receipt_id, amount_paid, payment_method, payment_date, receipt_notes, receipt_issued_at, customer_email, customer_name, customer_phone, user_id, business_name, business_id, discount, tax, delivery_address, po_number, invoice_number, invoice_notes, items, currency, archived, archived_at, receipt_generated, template_key, created_by_name FROM receipt_with_items
+WHERE user_id = $1
+AND business_id = $2
+AND receipt_issued_at < $3 
 AND archived = TRUE
 ORDER BY receipt_issued_at DESC LIMIT 30
 `
 
 type GetArchivedReceiptsParams struct {
+	UserID          uuid.UUID          `json:"user_id"`
 	BusinessID      pgtype.UUID        `json:"business_id"`
 	ReceiptIssuedAt pgtype.Timestamptz `json:"receipt_issued_at"`
 }
 
 func (q *Queries) GetArchivedReceipts(ctx context.Context, arg GetArchivedReceiptsParams) ([]ReceiptWithItem, error) {
-	rows, err := q.db.Query(ctx, getArchivedReceipts, arg.BusinessID, arg.ReceiptIssuedAt)
+	rows, err := q.db.Query(ctx, getArchivedReceipts, arg.UserID, arg.BusinessID, arg.ReceiptIssuedAt)
 	if err != nil {
 		return nil, err
 	}
@@ -140,6 +144,8 @@ func (q *Queries) GetArchivedReceipts(ctx context.Context, arg GetArchivedReceip
 			&i.Archived,
 			&i.ArchivedAt,
 			&i.ReceiptGenerated,
+			&i.TemplateKey,
+			&i.CreatedByName,
 		); err != nil {
 			return nil, err
 		}
@@ -152,7 +158,7 @@ func (q *Queries) GetArchivedReceipts(ctx context.Context, arg GetArchivedReceip
 }
 
 const getReceiptByID = `-- name: GetReceiptByID :one
-SELECT receipt_id, amount_paid, payment_method, payment_date, receipt_notes, receipt_issued_at, customer_email, customer_name, customer_phone, user_id, business_name, business_id, discount, tax, delivery_address, po_number, invoice_number, invoice_notes, items, currency, archived, archived_at, receipt_generated FROM receipt_with_items WHERE receipt_id = $1 AND user_id = $2
+SELECT receipt_id, amount_paid, payment_method, payment_date, receipt_notes, receipt_issued_at, customer_email, customer_name, customer_phone, user_id, business_name, business_id, discount, tax, delivery_address, po_number, invoice_number, invoice_notes, items, currency, archived, archived_at, receipt_generated, template_key, created_by_name FROM receipt_with_items WHERE receipt_id = $1 AND user_id = $2
 `
 
 type GetReceiptByIDParams struct {
@@ -187,26 +193,49 @@ func (q *Queries) GetReceiptByID(ctx context.Context, arg GetReceiptByIDParams) 
 		&i.Archived,
 		&i.ArchivedAt,
 		&i.ReceiptGenerated,
+		&i.TemplateKey,
+		&i.CreatedByName,
 	)
 	return i, err
 }
 
+const getReceiptScope = `-- name: GetReceiptScope :one
+SELECT r.user_id AS receipt_user_id, i.user_id AS invoice_user_id, i.business_id
+FROM receipt r INNER JOIN invoice i ON i.id = r.invoice_id
+WHERE r.id = $1
+`
+
+type GetReceiptScopeRow struct {
+	ReceiptUserID uuid.UUID   `json:"receipt_user_id"`
+	InvoiceUserID uuid.UUID   `json:"invoice_user_id"`
+	BusinessID    pgtype.UUID `json:"business_id"`
+}
+
+func (q *Queries) GetReceiptScope(ctx context.Context, id uuid.UUID) (GetReceiptScopeRow, error) {
+	row := q.db.QueryRow(ctx, getReceiptScope, id)
+	var i GetReceiptScopeRow
+	err := row.Scan(&i.ReceiptUserID, &i.InvoiceUserID, &i.BusinessID)
+	return i, err
+}
+
 const getReceipts = `-- name: GetReceipts :many
-SELECT receipt_id, amount_paid, payment_method, payment_date, receipt_notes, receipt_issued_at, customer_email, customer_name, customer_phone, user_id, business_name, business_id, discount, tax, delivery_address, po_number, invoice_number, invoice_notes, items, currency, archived, archived_at, receipt_generated FROM receipt_with_items
-WHERE business_id = $1
-AND receipt_issued_at < $2 
+SELECT receipt_id, amount_paid, payment_method, payment_date, receipt_notes, receipt_issued_at, customer_email, customer_name, customer_phone, user_id, business_name, business_id, discount, tax, delivery_address, po_number, invoice_number, invoice_notes, items, currency, archived, archived_at, receipt_generated, template_key, created_by_name FROM receipt_with_items
+WHERE user_id = $1
+AND business_id = $2
+AND receipt_issued_at < $3 
 AND archived = FALSE
 ORDER BY receipt_issued_at DESC 
 LIMIT 30
 `
 
 type GetReceiptsParams struct {
+	UserID          uuid.UUID          `json:"user_id"`
 	BusinessID      pgtype.UUID        `json:"business_id"`
 	ReceiptIssuedAt pgtype.Timestamptz `json:"receipt_issued_at"`
 }
 
 func (q *Queries) GetReceipts(ctx context.Context, arg GetReceiptsParams) ([]ReceiptWithItem, error) {
-	rows, err := q.db.Query(ctx, getReceipts, arg.BusinessID, arg.ReceiptIssuedAt)
+	rows, err := q.db.Query(ctx, getReceipts, arg.UserID, arg.BusinessID, arg.ReceiptIssuedAt)
 	if err != nil {
 		return nil, err
 	}
@@ -238,6 +267,8 @@ func (q *Queries) GetReceipts(ctx context.Context, arg GetReceiptsParams) ([]Rec
 			&i.Archived,
 			&i.ArchivedAt,
 			&i.ReceiptGenerated,
+			&i.TemplateKey,
+			&i.CreatedByName,
 		); err != nil {
 			return nil, err
 		}
@@ -274,6 +305,7 @@ SET
     payment_method = COALESCE($6, payment_method),
     payment_date = COALESCE($7, payment_date),
     notes = COALESCE($8, notes),
+    created_by_name = COALESCE(NULLIF($9::text, ''), created_by_name),
     updated_at = NOW()
 WHERE id = $1 AND user_id = $2
 `
@@ -287,6 +319,7 @@ type UpdateReceiptParams struct {
 	PaymentMethod string             `json:"payment_method"`
 	PaymentDate   pgtype.Timestamptz `json:"payment_date"`
 	Notes         string             `json:"notes"`
+	Column9       string             `json:"column_9"`
 }
 
 func (q *Queries) UpdateReceipt(ctx context.Context, arg UpdateReceiptParams) error {
@@ -299,6 +332,7 @@ func (q *Queries) UpdateReceipt(ctx context.Context, arg UpdateReceiptParams) er
 		arg.PaymentMethod,
 		arg.PaymentDate,
 		arg.Notes,
+		arg.Column9,
 	)
 	return err
 }

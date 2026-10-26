@@ -18,25 +18,32 @@ func registerRoutes(e *echo.Echo, h *handlers.Handler) {
 	}))
 
 	e.Use(middlewares.RecoverMiddleware)
+	e.Use(middleware.BodyLimit("2M"))
+	e.Use(middlewares.GlobalRateLimit())
 	e.GET("/health", h.CheckServerStatus)
-	e.GET("/public/invoice/:id", h.GetInvoiceByIdPublic)
+	e.GET("/public/invoice/:id", h.GetInvoiceByIdPublic, middlewares.PublicRateLimit())
 	e.GET("/subscription-plans", h.GetPlans)
 
 	api := e.Group("/api")
 	public := api.Group("/account")
-	public.POST("/register", h.RegisterUser)
+	public.Use(middlewares.AccountRateLimit())
+	public.POST("/register", h.RegisterUser, middlewares.RegisterRateLimit())
 	public.PUT("/verify", h.VerifyUser)
 	public.POST("/login", h.Login)
-	public.POST("/verification_token", h.RequestVerificationToken)
+	public.POST("/verification_token", h.RequestVerificationToken, middlewares.CodeRateLimit())
 	public.POST("/reset_password", h.ResetPassword)
 	public.GET("/policies", h.GetAllPolicies)
 	public.GET("/policy/:id", h.GetPolicyById)
 
 	wehooks := e.Group("/webhooks")
+	wehooks.Use(middlewares.WebhookRateLimit())
 	wehooks.POST("/paystack", h.PaystackSubscriptionWebhookHandler)
+	wehooks.POST("/paddle", h.PaddleWebhookHandler)
 
 	protected := api.Group("")
 	protected.Use(middlewares.JWTMiddleware)
+	protected.Use(middlewares.ManagerMiddleware(h))
+	protected.Use(middlewares.UserRateLimit())
 
 	auth := protected.Group("/auth")
 	auth.POST("/refresh", h.RefreshJwtToken)
@@ -86,6 +93,16 @@ func registerRoutes(e *echo.Echo, h *handlers.Handler) {
 
 	subscription := protected.Group("/subscription")
 	subscription.POST("/initiate", h.InitiateSubscriptionOnPaystack)
+	subscription.POST("/paddle/initiate", h.InitiateSubscriptionOnPaddle)
+
+	protected.GET("/templates", h.GetInvoiceTemplates)
+
+	team := protected.Group("/team")
+	team.Use(middlewares.PremiumProMiddleware(h))
+	team.GET("", h.GetTeam)
+	team.POST("", h.AddTeamMember)
+	team.PUT("/:id", h.UpdateTeamMember)
+	team.DELETE("/:id", h.RemoveTeamMember)
 
 	business := protected.Group("/business")
 	business.GET("/accounts", h.GetUserBusinesses)

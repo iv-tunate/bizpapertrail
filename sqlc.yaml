@@ -12,6 +12,8 @@ sql:
         omit_unused_structs: true
         sql_package: "pgx/v5"
         overrides:
+          - column: "invoice_templates.config"
+            go_type: "encoding/json.RawMessage"
           - db_type: "uuid"
             go_type: "github.com/google/uuid.UUID"
           - column: "*.user_id"

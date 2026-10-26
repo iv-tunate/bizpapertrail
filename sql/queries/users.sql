@@ -30,7 +30,38 @@ WHERE email = $2;
 
 -- name: GetUserDetails :one
 SELECT 
-    u.*,
+    u.id, u.name, u.email, u.phone_number, u.created_at, u.updated_at, u.is_admin, u.verified,
+    u.blacklisted, u.allow_delete_invoice_receipt, u.last_login_at,
+    EXISTS (
+        SELECT 1 FROM user_subscriptions us
+        WHERE us.user_id = u.id AND us.status = 'active' AND us.period_end > NOW()
+    ) AS premium,
+    (
+        SELECT us.period_end FROM user_subscriptions us
+        WHERE us.user_id = u.id AND us.provider = 'TRIAL' AND us.status = 'active' AND us.period_end > NOW()
+          AND NOT EXISTS (
+              SELECT 1 FROM user_subscriptions p
+              WHERE p.user_id = u.id AND p.status = 'active' AND p.period_end > NOW() AND p.provider <> 'TRIAL'
+          )
+        LIMIT 1
+    ) AS trial_ends_at,
+    CASE
+        WHEN EXISTS (
+            SELECT 1 FROM user_subscriptions us
+            WHERE us.user_id = u.id AND us.provider = 'TRIAL' AND us.status = 'active' AND us.period_end > NOW()
+        ) AND NOT EXISTS (
+            SELECT 1 FROM user_subscriptions p
+            WHERE p.user_id = u.id AND p.status = 'active' AND p.period_end > NOW() AND p.provider <> 'TRIAL'
+        ) THEN 'active'
+        WHEN EXISTS (
+            SELECT 1 FROM user_subscriptions us
+            WHERE us.user_id = u.id AND us.provider = 'TRIAL' AND us.period_end <= NOW()
+        ) AND NOT EXISTS (
+            SELECT 1 FROM user_subscriptions p
+            WHERE p.user_id = u.id AND p.status = 'active' AND p.period_end > NOW()
+        ) THEN 'ended'
+        ELSE ''
+    END::text AS trial_status,
     b.business_name,
     b.id AS business_id,
     EXISTS (
@@ -38,7 +69,17 @@ SELECT
         WHERE us.user_id = u.id 
           AND us.status = 'active' 
           AND us.period_end > NOW()
-    ) AS has_active_subscription
+    ) AS has_active_subscription,
+    (
+        SELECT MAX(us.period_end)::timestamptz FROM user_subscriptions us
+        WHERE us.user_id = u.id AND us.status = 'active' AND us.period_end > NOW()
+    ) AS plan_ends_at,
+    COALESCE((
+        SELECT us.sub_type FROM user_subscriptions us
+        WHERE us.user_id = u.id AND us.status = 'active' AND us.period_end > NOW()
+        ORDER BY (us.sub_type = 'premium-pro') DESC
+        LIMIT 1
+    ), '')::text AS plan_type
 FROM users u
 INNER JOIN business_account b
     ON u.id = b.user_id
@@ -113,7 +154,16 @@ RETURNING id, email, name, phone_number, is_admin, premium, allow_delete_invoice
 -- name: DeleteUser :exec
 DELETE FROM users WHERE id = $1;
 
+-- name: RecomputeUserPremium :exec
+UPDATE users
+SET premium = EXISTS (
+    SELECT 1 FROM user_subscriptions us
+    WHERE us.user_id = $1 AND us.status = 'active' AND us.period_end > NOW()
+)
+WHERE users.id = $1;
+
 -- name: CheckPremiumStatus :one
-SELECT premium 
-FROM users 
-WHERE id = $1;
+SELECT EXISTS (
+    SELECT 1 FROM user_subscriptions us
+    WHERE us.user_id = $1 AND us.status = 'active' AND us.period_end > NOW()
+) AS premium;

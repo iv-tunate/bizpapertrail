@@ -27,6 +27,7 @@ type CreateInvoiceRequest struct {
 	Tax             *float64           `json:"tax,omitempty" validate:"omitempty,gte=0"`
 	Notes           *string            `json:"notes,omitempty"`
 	Status          *string            `json:"status,omitempty"`
+	TemplateKey     string             `json:"template_key,omitempty" validate:"omitempty,max=40"`
 	Items           []InvoiceItemInput `json:"items" validate:"required,min=1,dive"`
 }
 
@@ -42,6 +43,7 @@ type UpdateInvoiceRequest struct {
 	Tax             *float64           `json:"tax,omitempty" validate:"omitempty,gte=0"`
 	Notes           *string            `json:"notes,omitempty"`
 	Status          *string            `json:"status,omitempty"`
+	TemplateKey     string             `json:"template_key,omitempty" validate:"omitempty,max=40"`
 	Items           []InvoiceItemInput `json:"items" validate:"required,min=1,dive"`
 	Currency        string             `json:"currency" validate:"required"`
 }

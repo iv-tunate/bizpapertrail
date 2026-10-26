@@ -15,6 +15,7 @@ import (
 	bgworker "github.com/iv-tunate/bizpapertrail/internal/bg_worker"
 	"github.com/iv-tunate/bizpapertrail/internal/cache"
 	"github.com/iv-tunate/bizpapertrail/internal/utils/mailer"
+	"github.com/iv-tunate/bizpapertrail/internal/utils/paddle"
 	"github.com/iv-tunate/bizpapertrail/internal/utils/subscription"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/joho/godotenv"
@@ -49,15 +50,20 @@ func main() {
 
 	appMailer, err := mailer.NewMailer()
 	if err != nil {
-   		log.Fatalf("[FATAL] Failed to initialize mailer configuration: %v", err)
+		log.Fatalf("[FATAL] Failed to initialize mailer configuration: %v", err)
 	}
 
 	subscriptionService, err := subscription.NewPaystackService()
 	if err != nil {
-    	log.Fatalf("[FATAL] Failed to initialize Paystack configuration: %v", err)
+		log.Fatalf("[FATAL] Failed to initialize Paystack configuration: %v", err)
 	}
 
-	h := handlers.NEW(db_queries, conn_pool, logger, appMailer, subscriptionService)
+	paddleService, err := paddle.New()
+	if err != nil {
+		log.Fatalf("[FATAL] Failed to initialize Paddle configuration: %v", err)
+	}
+
+	h := handlers.NEW(db_queries, conn_pool, logger, appMailer, subscriptionService, paddleService)
 
 	bgworker.StartBackgroundJob(h, ctx)
 
