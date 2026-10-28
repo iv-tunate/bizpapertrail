@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/go-playground/validator/v10"
+	"github.com/labstack/echo"
 )
 
 var (
@@ -41,15 +42,18 @@ func ValidateParams(param any) map[string]string {
 	errors := make(map[string]string)
 	for _, e := range err.(validator.ValidationErrors) {
 		field := strings.ToLower(e.Field())
+		if field == "businessids" {
+			field = "business_ids"
+		}
 		switch e.Tag() {
 		case "required":
 			errors[field] = field + " is required"
 		case "min":
 			errors[field] = field + " must be at least " + e.Param() + " characters"
-		case "email_regex":
+		case "email", "email_regex":
 			errors[field] = "invalid email format"
 		case "password":
-			errors[field] = "password must contain uppercase, lowercase, number and special character"
+			errors[field] = "password must contain both letters and numbers"
 		case "phone_regex":
 			errors[field] = "invalid phone number format"
 		default:
@@ -57,4 +61,21 @@ func ValidateParams(param any) map[string]string {
 		}
 	}
 	return errors
+}
+
+func ValidationErrorMessage(err error, defaultMsg string) string {
+	if he, ok := err.(*echo.HTTPError); ok {
+		if errMap, ok := he.Message.(map[string]string); ok {
+			var msgs []string
+			for _, v := range errMap {
+				msgs = append(msgs, v)
+			}
+			if len(msgs) > 0 {
+				return strings.Join(msgs, ", ")
+			}
+		} else if strMsg, ok := he.Message.(string); ok && strMsg != "" {
+			return strMsg
+		}
+	}
+	return defaultMsg
 }

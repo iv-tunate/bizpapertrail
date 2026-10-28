@@ -96,7 +96,7 @@ func (h *Handler) AddTeamMember(c echo.Context) error {
 
 	req := &teamCreateRequest{}
 	if err := BindAndValidate(c, req); err != nil {
-		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid or missing team member details. Check and try again", err)
+		return utils.ErrorResponse(c, http.StatusBadRequest, utils.ValidationErrorMessage(err, "Invalid or missing team member details. Check and try again"), err)
 	}
 	email := strings.ToLower(strings.TrimSpace(req.Email))
 	businessIDs := uniqueIDs(req.BusinessIDs)
@@ -182,7 +182,7 @@ func (h *Handler) UpdateTeamMember(c echo.Context) error {
 
 	req := &teamUpdateRequest{}
 	if err := BindAndValidate(c, req); err != nil {
-		return utils.ErrorResponse(c, http.StatusBadRequest, "Invalid team member details. Check and try again", err)
+		return utils.ErrorResponse(c, http.StatusBadRequest, utils.ValidationErrorMessage(err, "Invalid team member details. Check and try again"), err)
 	}
 
 	member, err := h.DB.GetTeamMember(ctx, database.GetTeamMemberParams{ID: memberID, OwnerID: owner})
