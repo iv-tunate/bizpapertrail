@@ -11,6 +11,11 @@ SELECT *
 FROM subscription_plans
 WHERE id = $1;
 
+-- name: GetPlanByCodeAny :one
+SELECT *
+FROM subscription_plans
+WHERE plan_code = $1;
+
 -- name: GetPlanByCode :one
 SELECT *
 FROM subscription_plans

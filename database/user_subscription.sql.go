@@ -86,7 +86,7 @@ SET
         ELSE user_subscriptions.period_start
     END,
     updated_at = NOW()
-RETURNING id, user_id, plan_id, plan_name, status, period_start, period_end, provider_sub_id, provider, created_at, updated_at, sub_type
+RETURNING id, user_id, plan_id, plan_name, status, period_start, period_end, provider_sub_id, provider, created_at, updated_at, sub_type, auto_renew
 `
 
 type CreateUserSubscriptionParams struct {
@@ -125,13 +125,16 @@ func (q *Queries) CreateUserSubscription(ctx context.Context, arg CreateUserSubs
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.SubType,
+		&i.AutoRenew,
 	)
 	return i, err
 }
 
 const disableUserSubscription = `-- name: DisableUserSubscription :exec
 UPDATE user_subscriptions
-SET status = 'cancelled', updated_at = NOW()
+SET auto_renew = FALSE,
+    status = CASE WHEN period_end <= NOW() THEN 'cancelled' ELSE status END,
+    updated_at = NOW()
 WHERE provider_sub_id = $1
 `
 
@@ -173,7 +176,7 @@ func (q *Queries) ExpireUserSubscriptions(ctx context.Context) error {
 }
 
 const getActiveUserSubscription = `-- name: GetActiveUserSubscription :one
-SELECT id, user_id, plan_id, plan_name, status, period_start, period_end, provider_sub_id, provider, created_at, updated_at, sub_type FROM user_subscriptions 
+SELECT id, user_id, plan_id, plan_name, status, period_start, period_end, provider_sub_id, provider, created_at, updated_at, sub_type, auto_renew FROM user_subscriptions 
 WHERE user_id = $1 AND status = 'active' AND period_end > NOW()
 ORDER BY (sub_type = 'premium-pro') DESC, period_end DESC
 LIMIT 1
@@ -195,12 +198,41 @@ func (q *Queries) GetActiveUserSubscription(ctx context.Context, userID uuid.UUI
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.SubType,
+		&i.AutoRenew,
+	)
+	return i, err
+}
+
+const getLatestPaystackSubscription = `-- name: GetLatestPaystackSubscription :one
+SELECT id, user_id, plan_id, plan_name, status, period_start, period_end, provider_sub_id, provider, created_at, updated_at, sub_type, auto_renew FROM user_subscriptions
+WHERE user_id = $1 AND provider = 'PAYSTACK'
+ORDER BY created_at DESC
+LIMIT 1
+`
+
+func (q *Queries) GetLatestPaystackSubscription(ctx context.Context, userID uuid.UUID) (UserSubscription, error) {
+	row := q.db.QueryRow(ctx, getLatestPaystackSubscription, userID)
+	var i UserSubscription
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.PlanID,
+		&i.PlanName,
+		&i.Status,
+		&i.PeriodStart,
+		&i.PeriodEnd,
+		&i.ProviderSubID,
+		&i.Provider,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.SubType,
+		&i.AutoRenew,
 	)
 	return i, err
 }
 
 const getSubscriptionByProviderID = `-- name: GetSubscriptionByProviderID :one
-SELECT id, user_id, plan_id, plan_name, status, period_start, period_end, provider_sub_id, provider, created_at, updated_at, sub_type FROM user_subscriptions WHERE provider_sub_id = $1
+SELECT id, user_id, plan_id, plan_name, status, period_start, period_end, provider_sub_id, provider, created_at, updated_at, sub_type, auto_renew FROM user_subscriptions WHERE provider_sub_id = $1
 `
 
 func (q *Queries) GetSubscriptionByProviderID(ctx context.Context, providerSubID string) (UserSubscription, error) {
@@ -219,12 +251,13 @@ func (q *Queries) GetSubscriptionByProviderID(ctx context.Context, providerSubID
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.SubType,
+		&i.AutoRenew,
 	)
 	return i, err
 }
 
 const getUserSubscription = `-- name: GetUserSubscription :one
-SELECT id, user_id, plan_id, plan_name, status, period_start, period_end, provider_sub_id, provider, created_at, updated_at, sub_type FROM user_subscriptions
+SELECT id, user_id, plan_id, plan_name, status, period_start, period_end, provider_sub_id, provider, created_at, updated_at, sub_type, auto_renew FROM user_subscriptions
 WHERE user_id = $1
 ORDER BY created_at DESC
 LIMIT 1
@@ -246,6 +279,7 @@ func (q *Queries) GetUserSubscription(ctx context.Context, userID uuid.UUID) (Us
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.SubType,
+		&i.AutoRenew,
 	)
 	return i, err
 }
@@ -265,6 +299,41 @@ func (q *Queries) HasActiveSubscription(ctx context.Context, userID uuid.UUID) (
 	var has_active_subscription bool
 	err := row.Scan(&has_active_subscription)
 	return has_active_subscription, err
+}
+
+const setAutoRenew = `-- name: SetAutoRenew :exec
+UPDATE user_subscriptions
+SET auto_renew = $2, updated_at = NOW()
+WHERE user_id = $1 AND provider = 'PAYSTACK' AND status = 'active'
+`
+
+type SetAutoRenewParams struct {
+	UserID    uuid.UUID `json:"user_id"`
+	AutoRenew bool      `json:"auto_renew"`
+}
+
+func (q *Queries) SetAutoRenew(ctx context.Context, arg SetAutoRenewParams) error {
+	_, err := q.db.Exec(ctx, setAutoRenew, arg.UserID, arg.AutoRenew)
+	return err
+}
+
+const setPaystackSubscriptionCode = `-- name: SetPaystackSubscriptionCode :exec
+UPDATE user_subscriptions
+SET provider_sub_id = $2, updated_at = NOW()
+WHERE user_id = $1
+  AND provider = 'PAYSTACK'
+  AND status = 'active'
+  AND provider_sub_id NOT LIKE 'SUB_%'
+`
+
+type SetPaystackSubscriptionCodeParams struct {
+	UserID        uuid.UUID `json:"user_id"`
+	ProviderSubID string    `json:"provider_sub_id"`
+}
+
+func (q *Queries) SetPaystackSubscriptionCode(ctx context.Context, arg SetPaystackSubscriptionCodeParams) error {
+	_, err := q.db.Exec(ctx, setPaystackSubscriptionCode, arg.UserID, arg.ProviderSubID)
+	return err
 }
 
 const supersedePremiumSubscriptions = `-- name: SupersedePremiumSubscriptions :many

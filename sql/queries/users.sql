@@ -94,6 +94,9 @@ SELECT email from users WHERE id = $1;
 SELECT id, email, name, phone_number, is_admin, premium, allow_delete_invoice_receipt, created_at, updated_at, verified, blacklisted
 FROM users WHERE email = $1;
 
+-- name: GetUserIDByEmail :one
+SELECT id FROM users WHERE LOWER(email) = LOWER($1);
+
 -- name: GetUserLoginDetails :one
 SELECT id, email, name, password, last_login_device, is_admin, verified, blacklisted, premium
 FROM users WHERE email = $1;

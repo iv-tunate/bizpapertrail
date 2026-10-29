@@ -94,6 +94,7 @@ func registerRoutes(e *echo.Echo, h *handlers.Handler) {
 	subscription := protected.Group("/subscription")
 	subscription.POST("/initiate", h.InitiateSubscriptionOnPaystack)
 	subscription.POST("/paddle/initiate", h.InitiateSubscriptionOnPaddle)
+	subscription.POST("/cancel", h.CancelSubscription)
 
 	protected.GET("/templates", h.GetInvoiceTemplates)
 

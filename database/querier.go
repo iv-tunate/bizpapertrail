@@ -80,6 +80,7 @@ type Querier interface {
 	GetInvoiceScope(ctx context.Context, id uuid.UUID) (GetInvoiceScopeRow, error)
 	GetInvoiceTemplateByKey(ctx context.Context, key string) (InvoiceTemplate, error)
 	GetInvoiceTemplates(ctx context.Context) ([]InvoiceTemplate, error)
+	GetLatestPaystackSubscription(ctx context.Context, userID uuid.UUID) (UserSubscription, error)
 	GetLogoUrl(ctx context.Context, arg GetLogoUrlParams) (string, error)
 	GetManagerBusinesses(ctx context.Context, id uuid.UUID) ([]BusinessAccount, error)
 	GetManagerByEmail(ctx context.Context, email string) (GetManagerByEmailRow, error)
@@ -91,6 +92,7 @@ type Querier interface {
 	GetPaymentDetailsByUserIdAdmin(ctx context.Context, userID uuid.UUID) ([]PaymentDetail, error)
 	GetPlan(ctx context.Context, id uuid.UUID) (SubscriptionPlan, error)
 	GetPlanByCode(ctx context.Context, planCode string) (SubscriptionPlan, error)
+	GetPlanByCodeAny(ctx context.Context, planCode string) (SubscriptionPlan, error)
 	GetPlanByPriceID(ctx context.Context, priceID string) (SubscriptionPlan, error)
 	GetPlans(ctx context.Context) ([]SubscriptionPlan, error)
 	GetPolicies(ctx context.Context) ([]Policy, error)
@@ -106,6 +108,7 @@ type Querier interface {
 	GetUserDetails(ctx context.Context, id uuid.UUID) (GetUserDetailsRow, error)
 	GetUserDetailsViaEmail(ctx context.Context, email string) (GetUserDetailsViaEmailRow, error)
 	GetUserEmail(ctx context.Context, id uuid.UUID) (string, error)
+	GetUserIDByEmail(ctx context.Context, lower string) (uuid.UUID, error)
 	GetUserInvoices(ctx context.Context, arg GetUserInvoicesParams) ([]InvoiceWithItem, error)
 	GetUserLoginDetails(ctx context.Context, email string) (GetUserLoginDetailsRow, error)
 	GetUserPolicies(ctx context.Context, arg GetUserPoliciesParams) ([]Policy, error)
@@ -113,11 +116,14 @@ type Querier interface {
 	GetUserSubscription(ctx context.Context, userID uuid.UUID) (UserSubscription, error)
 	HasActiveSubscription(ctx context.Context, userID uuid.UUID) (bool, error)
 	ListTeamMembers(ctx context.Context, ownerID uuid.UUID) ([]ListTeamMembersRow, error)
+	PaymentAlreadyRecorded(ctx context.Context, providerOrderID string) (bool, error)
 	RecomputeUserPremium(ctx context.Context, userID uuid.UUID) error
 	RemoveLogoUrl(ctx context.Context, arg RemoveLogoUrlParams) error
 	RemoveUserPolicy(ctx context.Context, arg RemoveUserPolicyParams) error
 	ResetTeamMemberPassword(ctx context.Context, arg ResetTeamMemberPasswordParams) error
 	SetAdminStatus(ctx context.Context, arg SetAdminStatusParams) (SetAdminStatusRow, error)
+	SetAutoRenew(ctx context.Context, arg SetAutoRenewParams) error
+	SetPaystackSubscriptionCode(ctx context.Context, arg SetPaystackSubscriptionCodeParams) error
 	SupersedePremiumSubscriptions(ctx context.Context, arg SupersedePremiumSubscriptionsParams) ([]SupersedePremiumSubscriptionsRow, error)
 	SyncPremiumFlags(ctx context.Context) error
 	UnarchiveInvoice(ctx context.Context, arg UnarchiveInvoiceParams) error

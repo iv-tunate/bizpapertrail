@@ -22,6 +22,12 @@ WHERE user_id = $1 AND status = 'active' AND period_end > NOW()
 ORDER BY (sub_type = 'premium-pro') DESC, period_end DESC
 LIMIT 1;
 
+-- name: GetLatestPaystackSubscription :one
+SELECT * FROM user_subscriptions
+WHERE user_id = $1 AND provider = 'PAYSTACK'
+ORDER BY created_at DESC
+LIMIT 1;
+
 -- name: GetUserSubscription :one
 SELECT * FROM user_subscriptions
 WHERE user_id = $1
@@ -45,7 +51,9 @@ WHERE u.id IN (
 
 -- name: DisableUserSubscription :exec
 UPDATE user_subscriptions
-SET status = 'cancelled', updated_at = NOW()
+SET auto_renew = FALSE,
+    status = CASE WHEN period_end <= NOW() THEN 'cancelled' ELSE status END,
+    updated_at = NOW()
 WHERE provider_sub_id = $1;
 
 -- name: CheckPremiumType :one
@@ -70,7 +78,6 @@ SET period_end = $2,
     updated_at = NOW()
 WHERE provider_sub_id = $1
 RETURNING user_id;
-
 
 -- name: HasActiveSubscription :one
 SELECT EXISTS (
@@ -113,3 +120,16 @@ WHERE u.premium IS DISTINCT FROM EXISTS (
     SELECT 1 FROM user_subscriptions us
     WHERE us.user_id = u.id AND us.status = 'active' AND us.period_end > NOW()
 );
+
+-- name: SetPaystackSubscriptionCode :exec
+UPDATE user_subscriptions
+SET provider_sub_id = $2, updated_at = NOW()
+WHERE user_id = $1
+  AND provider = 'PAYSTACK'
+  AND status = 'active'
+  AND provider_sub_id NOT LIKE 'SUB_%';
+
+-- name: SetAutoRenew :exec
+UPDATE user_subscriptions
+SET auto_renew = $2, updated_at = NOW()
+WHERE user_id = $1 AND provider = 'PAYSTACK' AND status = 'active';

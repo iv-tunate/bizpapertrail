@@ -40,3 +40,9 @@ LIMIT 1;
 UPDATE payment_details
 SET payment_status = $2, updated_at = NOW()
 WHERE provider_order_id = $1;
+
+-- name: PaymentAlreadyRecorded :one
+SELECT EXISTS (
+    SELECT 1 FROM payment_details
+    WHERE provider_order_id = $1 AND payment_status = 'success'
+);

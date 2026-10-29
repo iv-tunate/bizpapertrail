@@ -189,4 +189,5 @@ type UserSubscription struct {
 	CreatedAt     pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
 	SubType       string             `json:"sub_type"`
+	AutoRenew     bool               `json:"auto_renew"`
 }

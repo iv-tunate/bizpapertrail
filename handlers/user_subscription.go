@@ -3,11 +3,13 @@ package handlers
 import (
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/iv-tunate/bizpapertrail/database"
+	"github.com/iv-tunate/bizpapertrail/internal/cache"
 	"github.com/iv-tunate/bizpapertrail/internal/utils"
 	"github.com/iv-tunate/bizpapertrail/internal/utils/subscription"
 	"github.com/labstack/echo"
@@ -27,7 +29,8 @@ func (h Handler) InitiateSubscriptionOnPaystack(c echo.Context) error {
 	}
 
 	type jsonBody struct {
-		Price float64 `json:"price" validate:"required"`
+		Price     float64 `json:"price" validate:"required"`
+		AutoRenew bool    `json:"auto_renew"`
 	}
 
 	var body jsonBody
@@ -96,6 +99,7 @@ func (h Handler) InitiateSubscriptionOnPaystack(c echo.Context) error {
 			"plan_amount":   plan.Price,
 			"plan_interval": plan.DurationMonths,
 			"sub_type":      plan.SubType,
+			"auto_renew":    body.AutoRenew,
 		},
 	}
 
@@ -140,6 +144,7 @@ func (h Handler) InitiateSubscriptionOnPaystack(c echo.Context) error {
 		"plan_name":     plan.PlanName,
 		"plan_amount":   plan.Price,
 		"plan_interval": plan.DurationMonths,
+		"auto_renew":    body.AutoRenew,
 	})
 
 	return utils.SuccessResponse(c, 200, "Paystack subscription initialized successfully", res.Data.AuthorizationURL, nil)
@@ -217,4 +222,64 @@ func (h Handler) GetActiveSubscription(c echo.Context) error {
 	}
 
 	return utils.SuccessResponse(c, 200, "Active user subscription retrieved successfully", subscription, nil)
+}
+
+func (h Handler) CancelSubscription(c echo.Context) error {
+	ctx := c.Request().Context()
+	handler := "CancelSubscription"
+
+	userId, err := uuid.Parse(c.Get(utils.UserIdKey).(string))
+	if err != nil {
+		h.Logger.InfoContext(ctx, "Empty or invalid user id param", "Details", map[string]any{
+			"Location": handler,
+			"user_id":  userId,
+		})
+		return utils.ErrorResponse(c, 400, "Empty or invalid user id param", nil)
+	}
+
+	sub, err := h.DB.GetActiveUserSubscription(ctx, userId)
+	if err != nil {
+		return utils.ErrorResponse(c, 404, "No active subscription found to cancel", nil)
+	}
+
+	if strings.ToUpper(sub.Provider) == "PAYSTACK" {
+		if strings.HasPrefix(sub.ProviderSubID, "SUB_") {
+			if err := h.Paystack.DisableSubscription(ctx, sub.ProviderSubID); err != nil {
+				h.Logger.ErrorContext(ctx, "Failed to disable subscription at Paystack", "Details", map[string]any{
+					"Location": handler,
+					"sub_id":   sub.ProviderSubID,
+					"error":    err,
+				})
+				return utils.ErrorResponse(c, http.StatusInternalServerError, "Could not cancel your subscription with the payment provider. Please try again or contact support.", nil)
+			}
+		}
+	} else if strings.ToUpper(sub.Provider) == "PADDLE" && h.Paddle != nil {
+		if strings.HasPrefix(sub.ProviderSubID, "sub_") {
+			if err := h.Paddle.CancelSubscription(ctx, sub.ProviderSubID); err != nil {
+				h.Logger.ErrorContext(ctx, "Failed to cancel subscription at Paddle", "Details", map[string]any{
+					"Location": handler,
+					"sub_id":   sub.ProviderSubID,
+					"error":    err,
+				})
+				return utils.ErrorResponse(c, http.StatusInternalServerError, "Could not cancel your subscription with the payment provider. Please try again or contact support.", nil)
+			}
+		}
+	}
+
+	if err := h.DB.SetAutoRenew(ctx, database.SetAutoRenewParams{
+		UserID:    userId,
+		AutoRenew: false,
+	}); err != nil {
+		statusCode, msg := utils.ParseDbError(err)
+		h.Logger.ErrorContext(ctx, "Failed to update auto_renew status", "Details", map[string]any{
+			"Location": handler,
+			"error":    err,
+			"msg":      msg,
+		})
+		return utils.ErrorResponse(c, statusCode, msg, nil)
+	}
+
+	cache.UserDetailsCache.Delete(utils.UserDetailkey(userId.String()))
+
+	return utils.SuccessResponse(c, 200, "Subscription renewal has been cancelled. You will continue to have access until the end of your current billing period.", nil, nil)
 }

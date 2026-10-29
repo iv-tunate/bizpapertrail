@@ -398,6 +398,17 @@ func (q *Queries) GetUserEmail(ctx context.Context, id uuid.UUID) (string, error
 	return email, err
 }
 
+const getUserIDByEmail = `-- name: GetUserIDByEmail :one
+SELECT id FROM users WHERE LOWER(email) = LOWER($1)
+`
+
+func (q *Queries) GetUserIDByEmail(ctx context.Context, lower string) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, getUserIDByEmail, lower)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const getUserLoginDetails = `-- name: GetUserLoginDetails :one
 SELECT id, email, name, password, last_login_device, is_admin, verified, blacklisted, premium
 FROM users WHERE email = $1

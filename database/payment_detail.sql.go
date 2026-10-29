@@ -181,6 +181,20 @@ func (q *Queries) GetPaymentDetailsByUserIdAdmin(ctx context.Context, userID uui
 	return items, nil
 }
 
+const paymentAlreadyRecorded = `-- name: PaymentAlreadyRecorded :one
+SELECT EXISTS (
+    SELECT 1 FROM payment_details
+    WHERE provider_order_id = $1 AND payment_status = 'success'
+)
+`
+
+func (q *Queries) PaymentAlreadyRecorded(ctx context.Context, providerOrderID string) (bool, error) {
+	row := q.db.QueryRow(ctx, paymentAlreadyRecorded, providerOrderID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const updatePaymentStatus = `-- name: UpdatePaymentStatus :exec
 UPDATE payment_details
 SET payment_status = $2, updated_at = NOW()

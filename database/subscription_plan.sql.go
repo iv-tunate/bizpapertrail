@@ -101,6 +101,31 @@ func (q *Queries) GetPlanByCode(ctx context.Context, planCode string) (Subscript
 	return i, err
 }
 
+const getPlanByCodeAny = `-- name: GetPlanByCodeAny :one
+SELECT id, plan_name, duration_months, price, price_id, created_at, updated_at, plan_code, sub_type, ngn_price, is_active
+FROM subscription_plans
+WHERE plan_code = $1
+`
+
+func (q *Queries) GetPlanByCodeAny(ctx context.Context, planCode string) (SubscriptionPlan, error) {
+	row := q.db.QueryRow(ctx, getPlanByCodeAny, planCode)
+	var i SubscriptionPlan
+	err := row.Scan(
+		&i.ID,
+		&i.PlanName,
+		&i.DurationMonths,
+		&i.Price,
+		&i.PriceID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.PlanCode,
+		&i.SubType,
+		&i.NgnPrice,
+		&i.IsActive,
+	)
+	return i, err
+}
+
 const getPlanByPriceID = `-- name: GetPlanByPriceID :one
 SELECT id, plan_name, duration_months, price, price_id, created_at, updated_at, plan_code, sub_type, ngn_price, is_active
 FROM subscription_plans
