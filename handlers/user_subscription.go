@@ -176,7 +176,7 @@ func (h Handler) GetUserSubscription(c echo.Context) error {
 		} else {
 			h.Logger.ErrorContext(ctx, "Failed to get user subscription", "Details", map[string]any{
 				"Location": handler,
-				"error":    err,
+				"error":    err.Error(),
 				"msg":      msg,
 			})
 		}

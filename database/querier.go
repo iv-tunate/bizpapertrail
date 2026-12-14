@@ -117,13 +117,14 @@ type Querier interface {
 	HasActiveSubscription(ctx context.Context, userID uuid.UUID) (bool, error)
 	ListTeamMembers(ctx context.Context, ownerID uuid.UUID) ([]ListTeamMembersRow, error)
 	PaymentAlreadyRecorded(ctx context.Context, providerOrderID string) (bool, error)
+	PaystackSubscriptionExists(ctx context.Context, providerSubID string) (bool, error)
 	RecomputeUserPremium(ctx context.Context, userID uuid.UUID) error
 	RemoveLogoUrl(ctx context.Context, arg RemoveLogoUrlParams) error
 	RemoveUserPolicy(ctx context.Context, arg RemoveUserPolicyParams) error
 	ResetTeamMemberPassword(ctx context.Context, arg ResetTeamMemberPasswordParams) error
 	SetAdminStatus(ctx context.Context, arg SetAdminStatusParams) (SetAdminStatusRow, error)
 	SetAutoRenew(ctx context.Context, arg SetAutoRenewParams) error
-	SetPaystackSubscriptionCode(ctx context.Context, arg SetPaystackSubscriptionCodeParams) error
+	SetPaystackSubscriptionCode(ctx context.Context, arg SetPaystackSubscriptionCodeParams) (int64, error)
 	SupersedePremiumSubscriptions(ctx context.Context, arg SupersedePremiumSubscriptionsParams) ([]SupersedePremiumSubscriptionsRow, error)
 	SyncPremiumFlags(ctx context.Context) error
 	UnarchiveInvoice(ctx context.Context, arg UnarchiveInvoiceParams) error

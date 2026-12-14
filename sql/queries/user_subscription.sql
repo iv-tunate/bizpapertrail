@@ -121,13 +121,18 @@ WHERE u.premium IS DISTINCT FROM EXISTS (
     WHERE us.user_id = u.id AND us.status = 'active' AND us.period_end > NOW()
 );
 
--- name: SetPaystackSubscriptionCode :exec
+-- name: SetPaystackSubscriptionCode :execrows
 UPDATE user_subscriptions
 SET provider_sub_id = $2, updated_at = NOW()
 WHERE user_id = $1
   AND provider = 'PAYSTACK'
   AND status = 'active'
   AND provider_sub_id NOT LIKE 'SUB_%';
+
+-- name: PaystackSubscriptionExists :one
+SELECT EXISTS (
+    SELECT 1 FROM user_subscriptions WHERE provider_sub_id = $1
+);
 
 -- name: SetAutoRenew :exec
 UPDATE user_subscriptions

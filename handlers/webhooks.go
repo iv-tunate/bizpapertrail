@@ -76,6 +76,7 @@ func (h *Handler) PaystackSubscriptionWebhookHandler(c echo.Context) error {
 
 	var invalidatedUserID uuid.UUID
 	var supersededSubs []database.SupersedePremiumSubscriptionsRow
+	var disablePaystackSubCode string
 
 	switch payload.Event {
 	case "charge.success":
@@ -190,7 +191,7 @@ func (h *Handler) PaystackSubscriptionWebhookHandler(c echo.Context) error {
 			statusCode, msg := utils.ParseDbError(err)
 			h.Logger.ErrorContext(ctx, "Failed to create user subscription", "Details", map[string]any{
 				"handler":    handler,
-				"error":      err,
+				"error":      err.Error(),
 				"msg":        msg,
 				"statusCode": statusCode,
 				"user_id":    userID,
@@ -304,45 +305,57 @@ func (h *Handler) PaystackSubscriptionWebhookHandler(c echo.Context) error {
 
 		// SetPaystackSubscriptionCode only updates rows where provider_sub_id does NOT already
 		// start with SUB_, so calling it twice is safe (idempotent).
-		if err := qtx.SetPaystackSubscriptionCode(ctx, database.SetPaystackSubscriptionCodeParams{
+		rows, err := qtx.SetPaystackSubscriptionCode(ctx, database.SetPaystackSubscriptionCodeParams{
 			UserID:        userID,
 			ProviderSubID: payload.Data.SubscriptionCode,
-		}); err != nil {
+		})
+		if err != nil {
 			h.Logger.ErrorContext(ctx, "subscription.create: failed to store subscription code", "Details", map[string]any{
 				"handler":           handler,
-				"error":             err,
+				"error":             err.Error(),
 				"user_id":           userID,
 				"subscription_code": payload.Data.SubscriptionCode,
 			})
 			return utils.ErrorResponse(c, http.StatusInternalServerError, "Unable to process webhook", nil)
 		}
 
+		if rows == 0 {
+			exists, err := qtx.PaystackSubscriptionExists(ctx, payload.Data.SubscriptionCode)
+			if err == nil && exists {
+				h.Logger.InfoContext(ctx, "subscription.create: subscription code already recorded", "Details", map[string]any{
+					"handler":           handler,
+					"user_id":           userID,
+					"subscription_code": payload.Data.SubscriptionCode,
+				})
+				return utils.SuccessResponse(c, http.StatusOK, "Webhook processed successfully", nil, nil)
+			}
+
+			// charge.success has not committed the active subscription row yet.
+			// Return 500 so Paystack retries after charge.success records the subscription and auto_renew preference.
+			h.Logger.InfoContext(ctx, "subscription.create: waiting for charge.success before recording subscription code", "Details", map[string]any{
+				"handler":           handler,
+				"user_id":           userID,
+				"subscription_code": payload.Data.SubscriptionCode,
+			})
+			return utils.ErrorResponse(c, http.StatusInternalServerError, "Waiting for payment confirmation", nil)
+		}
+
 		// Read the user's auto_renew preference from the subscription we just updated.
 		activeSub, err := qtx.GetActiveUserSubscription(ctx, userID)
-		autoRenew := err == nil && activeSub.AutoRenew
+		if err != nil {
+			h.Logger.ErrorContext(ctx, "subscription.create: failed to load active subscription for auto_renew check", "Details", map[string]any{
+				"handler":           handler,
+				"error":             err.Error(),
+				"user_id":           userID,
+				"subscription_code": payload.Data.SubscriptionCode,
+			})
+			return utils.ErrorResponse(c, http.StatusInternalServerError, "Unable to process webhook", nil)
+		}
 
-		// If the user did not opt in to auto-renewal, disable the subscription at Paystack
-		// so they won't be billed again automatically. This runs after the DB transaction
-		// commits so the response to Paystack is fast. If it fails, the error is logged with
-		// enough detail to disable manually — the user still keeps access through period_end.
-		if !autoRenew {
-			subCode := payload.Data.SubscriptionCode
-			go func() {
-				bgCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-				defer cancel()
-				if err := h.Paystack.DisableSubscription(bgCtx, subCode); err != nil {
-					h.Logger.ErrorContext(context.Background(), "subscription.create: could not disable Paystack auto-renewal — disable manually if needed", "Details", map[string]any{
-						"handler":           handler,
-						"subscription_code": subCode,
-						"error":             err,
-					})
-				} else {
-					h.Logger.InfoContext(context.Background(), "subscription.create: Paystack auto-renewal disabled", "Details", map[string]any{
-						"handler":           handler,
-						"subscription_code": subCode,
-					})
-				}
-			}()
+		// If the user did not opt in to auto-renewal, defer disabling at Paystack until after
+		// tx.Commit succeeds so we never cancel a subscription whose DB transaction failed.
+		if !activeSub.AutoRenew {
+			disablePaystackSubCode = payload.Data.SubscriptionCode
 		}
 
 		invalidatedUserID = userID
@@ -390,9 +403,29 @@ func (h *Handler) PaystackSubscriptionWebhookHandler(c echo.Context) error {
 	if err := tx.Commit(ctx); err != nil {
 		h.Logger.ErrorContext(ctx, "Failed to commit transaction", "Details", map[string]any{
 			"handler": handler,
-			"error":   err,
+			"error":   err.Error(),
 		})
 		return utils.ErrorResponse(c, http.StatusInternalServerError, "Unable to process webhook", nil)
+	}
+
+	if disablePaystackSubCode != "" {
+		subCode := disablePaystackSubCode
+		go func() {
+			bgCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+			defer cancel()
+			if err := h.Paystack.DisableSubscription(bgCtx, subCode); err != nil {
+				h.Logger.ErrorContext(context.Background(), "subscription.create: could not disable Paystack auto-renewal — disable manually if needed", "Details", map[string]any{
+					"handler":           handler,
+					"subscription_code": subCode,
+					"error":             err.Error(),
+				})
+			} else {
+				h.Logger.InfoContext(context.Background(), "subscription.create: Paystack auto-renewal disabled", "Details", map[string]any{
+					"handler":           handler,
+					"subscription_code": subCode,
+				})
+			}
+		}()
 	}
 
 	if invalidatedUserID != uuid.Nil {

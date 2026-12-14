@@ -301,6 +301,19 @@ func (q *Queries) HasActiveSubscription(ctx context.Context, userID uuid.UUID) (
 	return has_active_subscription, err
 }
 
+const paystackSubscriptionExists = `-- name: PaystackSubscriptionExists :one
+SELECT EXISTS (
+    SELECT 1 FROM user_subscriptions WHERE provider_sub_id = $1
+)
+`
+
+func (q *Queries) PaystackSubscriptionExists(ctx context.Context, providerSubID string) (bool, error) {
+	row := q.db.QueryRow(ctx, paystackSubscriptionExists, providerSubID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const setAutoRenew = `-- name: SetAutoRenew :exec
 UPDATE user_subscriptions
 SET auto_renew = $2, updated_at = NOW()
@@ -317,7 +330,7 @@ func (q *Queries) SetAutoRenew(ctx context.Context, arg SetAutoRenewParams) erro
 	return err
 }
 
-const setPaystackSubscriptionCode = `-- name: SetPaystackSubscriptionCode :exec
+const setPaystackSubscriptionCode = `-- name: SetPaystackSubscriptionCode :execrows
 UPDATE user_subscriptions
 SET provider_sub_id = $2, updated_at = NOW()
 WHERE user_id = $1
@@ -331,9 +344,12 @@ type SetPaystackSubscriptionCodeParams struct {
 	ProviderSubID string    `json:"provider_sub_id"`
 }
 
-func (q *Queries) SetPaystackSubscriptionCode(ctx context.Context, arg SetPaystackSubscriptionCodeParams) error {
-	_, err := q.db.Exec(ctx, setPaystackSubscriptionCode, arg.UserID, arg.ProviderSubID)
-	return err
+func (q *Queries) SetPaystackSubscriptionCode(ctx context.Context, arg SetPaystackSubscriptionCodeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setPaystackSubscriptionCode, arg.UserID, arg.ProviderSubID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const supersedePremiumSubscriptions = `-- name: SupersedePremiumSubscriptions :many
